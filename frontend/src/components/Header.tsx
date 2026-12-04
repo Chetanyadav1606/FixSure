@@ -335,6 +335,15 @@ export function Header() {
                         <HelpCircle className="h-4 w-4 text-gold-600" />
                         <span>Help &amp; Support</span>
                       </Link>
+                      {user.role === "super_admin" && (
+                        <Link
+                          href="/management"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block rounded-xl bg-[#0B1F3A] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#C59B43] hover:bg-[#111D30]"
+                        >
+                          Command Center →
+                        </Link>
+                      )}
                       {user.role === "technician" && (
                         <Link
                           href="/technician"

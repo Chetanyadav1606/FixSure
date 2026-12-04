@@ -55,7 +55,7 @@ export interface User {
   phone: string;
   name?: string | null;
   email?: string | null;
-  role: "customer" | "technician" | "admin";
+  role: "customer" | "technician" | "admin" | "super_admin";
   is_active: boolean;
   terms_accepted_at?: string | null;
 }

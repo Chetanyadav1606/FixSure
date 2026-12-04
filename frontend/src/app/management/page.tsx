@@ -215,17 +215,22 @@ export default function ManagementCommandCenterPage() {
   const mgmtFetch = useCallback(
     async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
       const headers = new Headers(options.headers || {});
-      if (csrfToken) headers.set("X-FixSure-CSRF", csrfToken);
+      let effectiveCsrf = csrfToken;
+      if (!effectiveCsrf && typeof document !== "undefined") {
+        const match = document.cookie.match(/(?:^|;\s*)fixsure_csrf=([^;]+)/);
+        if (match) effectiveCsrf = decodeURIComponent(match[1]);
+      }
+      if (effectiveCsrf) headers.set("X-FixSure-CSRF", effectiveCsrf);
       return apiFetch<T>(path, { ...options, headers });
     },
     [csrfToken]
   );
 
   const loadAll = useCallback(async () => {
+    const pick = <T,>(res: PromiseSettledResult<T>, fallback: T): T =>
+      res.status === "fulfilled" ? res.value : fallback;
     try {
-      const [
-        cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud
-      ] = await Promise.all([
+      const results = await Promise.allSettled([
         mgmtFetch<any>(`/management/command/overview?days=${dateDays}`),
         mgmtFetch<any>("/management/overview"),
         mgmtFetch<any>(`/management/analytics?days=${dateDays}`),
@@ -254,36 +259,41 @@ export default function ManagementCommandCenterPage() {
         mgmtFetch<any[]>("/management/notifications"),
         mgmtFetch<any[]>("/management/audit-logs"),
       ]);
-      setCmdOverview(cOv);
-      setLegacyOverview(lOv);
-      setAnalytics(ana);
-      setVisitorAnalytics(vAna);
-      setLiveVisitors(liveV);
-      setActivityFeed(act);
-      setCustomers(custs);
-      setBookings(bks);
-      setTickets(tkts);
-      setTicketStats(tStats);
-      setEnquiries(enqs);
-      setTechnicians(techs);
-      setCategories(cats);
-      setBrands(brs);
-      setModels(mds);
-      setIssues(iss);
-      setWarranties(warrs);
-      setFinance(fin);
-      setCmsData(cms);
-      setFaqJsonText(JSON.stringify(cms?.faqs?.items || [], null, 2));
-      setAnnouncementText(cms?.announcement?.text || "");
-      setAnnouncementEnabled(Boolean(cms?.announcement?.enabled));
-      setSysHealth(hlt);
-      setSysPerf(prf);
-      setSysVercel(vrc);
-      setErrorsList(errs);
-      setSecurityEvents(secEv);
-      setSecStatus(secSt);
-      setNotifications(notifs);
-      setAudits(aud);
+      const [
+        cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud
+      ] = results;
+      if (cOv.status === "fulfilled") setCmdOverview(cOv.value);
+      if (lOv.status === "fulfilled") setLegacyOverview(lOv.value);
+      if (ana.status === "fulfilled") setAnalytics(ana.value);
+      if (vAna.status === "fulfilled") setVisitorAnalytics(vAna.value);
+      if (liveV.status === "fulfilled") setLiveVisitors(liveV.value);
+      setActivityFeed(pick(act, []));
+      setCustomers(pick(custs, []));
+      setBookings(pick(bks, []));
+      setTickets(pick(tkts, []));
+      if (tStats.status === "fulfilled") setTicketStats(tStats.value);
+      setEnquiries(pick(enqs, []));
+      setTechnicians(pick(techs, []));
+      setCategories(pick(cats, []));
+      setBrands(pick(brs, []));
+      setModels(pick(mds, []));
+      setIssues(pick(iss, []));
+      setWarranties(pick(warrs, []));
+      if (fin.status === "fulfilled") setFinance(fin.value);
+      if (cms.status === "fulfilled") {
+        setCmsData(cms.value);
+        setFaqJsonText(JSON.stringify(cms.value?.faqs?.items || [], null, 2));
+        setAnnouncementText(cms.value?.announcement?.text || "");
+        setAnnouncementEnabled(Boolean(cms.value?.announcement?.enabled));
+      }
+      if (hlt.status === "fulfilled") setSysHealth(hlt.value);
+      if (prf.status === "fulfilled") setSysPerf(prf.value);
+      if (vrc.status === "fulfilled") setSysVercel(vrc.value);
+      setErrorsList(pick(errs, []));
+      if (secEv.status === "fulfilled") setSecurityEvents(secEv.value);
+      if (secSt.status === "fulfilled") setSecStatus(secSt.value);
+      setNotifications(pick(notifs, []));
+      setAudits(pick(aud, []));
     } catch {
       // handled gracefully
     }
@@ -426,6 +436,8 @@ export default function ManagementCommandCenterPage() {
                 <label className="mb-1 block text-xs font-semibold text-[#94A3B8]">Administrator Email</label>
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="email"
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
@@ -436,6 +448,8 @@ export default function ManagementCommandCenterPage() {
                 <label className="mb-1 block text-xs font-semibold text-[#94A3B8]">Password</label>
                 <input
                   type="password"
+                  name="password"
+                  autoComplete="current-password"
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}

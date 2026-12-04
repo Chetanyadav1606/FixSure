@@ -475,13 +475,24 @@ function DashboardContent() {
             </div>
           </div>
 
-          <Link
-            href="/repair/mobile-repair"
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-gold-500 px-5 text-xs font-bold text-navy-950 transition hover:bg-gold-400"
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            Book a Repair
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {user.role === "super_admin" && (
+              <Link
+                href="/management"
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-gold-400/50 bg-[#111D30] px-5 text-xs font-bold text-gold-400 transition hover:bg-navy-900"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Command Center
+              </Link>
+            )}
+            <Link
+              href="/repair/mobile-repair"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-gold-500 px-5 text-xs font-bold text-navy-950 transition hover:bg-gold-400"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Book a Repair
+            </Link>
+          </div>
         </div>
 
         {/* Summary Stats */}
