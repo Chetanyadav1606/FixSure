@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local Databases & Logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+pgdata/
+
+# Research / Temporary
+research/
+.DS_Store
+Thumbs.db

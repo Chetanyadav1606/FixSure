@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --fs-obsidian: #050d1a;
+  --fs-navy-950: #071426;
+  --fs-navy-900: #0b1f3a;
+  --fs-royal-700: #163e7a;
+  --fs-gold-500: #c59b43;
+  --fs-gold-300: #e2be6b;
+  --fs-bg-page: #f9f8f6;
+  --fs-surface: #ffffff;
+  --fs-border: #e4e7ec;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--fs-bg-page);
+  color: var(--fs-navy-900);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-inr {
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.text-gold-gradient {
+  background: linear-gradient(135deg, #e7c878 0%, #c59b43 50%, #f3dea2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,49 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import BlogPost, SiteSetting, SupportRequest
+from app.schemas import SupportRequestIn
+
+router = APIRouter(prefix="/content", tags=["Content & Configuration"])
+
+
+@router.get("/config")
+def get_public_config(db: Session = Depends(get_db)):
+    rows = db.scalars(select(SiteSetting)).all()
+    data = {r.key: r.value_json for r in rows}
+    return {
+        "company": data.get("company", {}),
+        "testimonials": data.get("testimonials", {"enabled": False, "items": []}),
+        "faqs": data.get("faqs", {"items": []}),
+    }
+
+
+@router.get("/blogs")
+def list_blogs(db: Session = Depends(get_db)):
+    return db.scalars(
+        select(BlogPost).where(BlogPost.is_published.is_(True)).order_by(desc(BlogPost.published_at))
+    ).all()
+
+
+@router.get("/blogs/{slug}")
+def get_blog(slug: str, db: Session = Depends(get_db)):
+    post = db.scalar(select(BlogPost).where(BlogPost.slug == slug, BlogPost.is_published.is_(True)))
+    if not post:
+        raise HTTPException(status_code=404, detail="Article not found.")
+    return post
+
+
+@router.post("/contact", status_code=status.HTTP_201_CREATED)
+def submit_contact(payload: SupportRequestIn, db: Session = Depends(get_db)):
+    req = SupportRequest(
+        name=payload.name.strip(),
+        email=payload.email.strip() if payload.email else None,
+        phone=payload.phone.strip(),
+        subject=payload.subject.strip(),
+        message=payload.message.strip(),
+    )
+    db.add(req)
+    db.commit()
+    return {"message": "Thank you. Your message has been received by the FixSure team.", "id": req.id}
