@@ -57,6 +57,43 @@ export interface User {
   email?: string | null;
   role: "customer" | "technician" | "admin";
   is_active: boolean;
+  terms_accepted_at?: string | null;
+}
+
+export interface SavedAddress {
+  id: number;
+  user_id: number;
+  label: string;
+  flat_no: string;
+  building_name?: string | null;
+  street_address: string;
+  landmark?: string | null;
+  area: string;
+  city_id?: number | null;
+  pincode: string;
+  state: string;
+  is_default: boolean;
+}
+
+export interface CustomerDevice {
+  id: number;
+  user_id: number;
+  device_model_id?: number | null;
+  brand_name: string;
+  model_name: string;
+  nickname?: string | null;
+  serial_last4?: string | null;
+  created_at: string;
+}
+
+export interface WarrantyItem {
+  booking_code: string;
+  device_model_name: string;
+  issue_name: string;
+  warranty_days: number;
+  service_date: string;
+  expires_on: string;
+  is_active: boolean;
 }
 
 export interface Slot {

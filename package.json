@@ -1,0 +1,11 @@
+{
+  "name": "fixsure",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run build --prefix frontend"
+  },
+  "dependencies": {
+    "next": "^15.1.3"
+  }
+}

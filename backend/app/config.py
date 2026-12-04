@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
     otp_rate_limit_seconds: int = 30
+    login_max_attempts: int = 5
+    login_lockout_seconds: int = 900
+
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_secure: bool = False
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from_name: str = "FixSure"
+    smtp_from_email: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

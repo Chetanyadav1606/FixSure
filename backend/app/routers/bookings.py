@@ -7,6 +7,7 @@ from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.email_service import send_booking_cancelled_email, send_booking_confirmation_email
 from app.models import (
     Address,
     AppointmentSlot,
@@ -195,10 +196,9 @@ def create_booking(
 
     total = max(subtotal - discount, Decimal("0.00"))
 
-    # Update customer profile info if missing
-    user.name = payload.customer_name.strip()
-    if payload.customer_email:
-        user.email = payload.customer_email.strip()
+    # Update customer name only if missing (never overwrite verified email from checkout)
+    if not user.name and payload.customer_name:
+        user.name = payload.customer_name.strip()
 
     if payload.save_address:
         addr = Address(
@@ -277,6 +277,18 @@ def create_booking(
         )
         .where(Booking.id == booking.id)
     )
+    recipient_email = (created.address_snapshot or {}).get("customer_email") or user.email
+    if recipient_email:
+        send_booking_confirmation_email(
+            to_email=recipient_email,
+            name=(created.address_snapshot or {}).get("customer_name") or user.name or "Customer",
+            booking_code=created.booking_code,
+            device_name=created.device_model.name if created.device_model else "Device",
+            repair_date=str(created.repair_date),
+            repair_time=created.repair_time_label,
+            total_inr=str(created.total_inr),
+            service_mode=created.service_mode,
+        )
     return _serialize_booking(created)
 
 
@@ -381,4 +393,13 @@ def cancel_booking(
     )
     db.commit()
     db.refresh(booking)
+    recipient_email = (booking.address_snapshot or {}).get("customer_email") or user.email
+    if recipient_email:
+        send_booking_cancelled_email(
+            to_email=recipient_email,
+            name=(booking.address_snapshot or {}).get("customer_name") or user.name or "Customer",
+            booking_code=booking.booking_code,
+            device_name=booking.device_model.name if booking.device_model else "Device",
+            reason=booking.cancellation_reason,
+        )
     return _serialize_booking(booking)

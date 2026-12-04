@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { apiFetch, formatINR } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
-import type { Booking, PincodeCheck, Slot } from "@/lib/types";
+import type { Booking, PincodeCheck, SavedAddress, Slot } from "@/lib/types";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -51,11 +51,36 @@ export default function CheckoutPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
 
   useEffect(() => {
     if (user?.name && !customerName) setCustomerName(user.name);
     if (user?.email && !customerEmail) setCustomerEmail(user.email);
   }, [user, customerName, customerEmail]);
+
+  const applySavedAddress = (addr: SavedAddress) => {
+    setSelectedAddressId(addr.id);
+    setFlatNo(addr.flat_no);
+    setBuildingName(addr.building_name || "");
+    setStreetAddress(addr.street_address);
+    setLandmark(addr.landmark || "");
+    setArea(addr.area);
+    handleCheckPincode(addr.pincode);
+  };
+
+  useEffect(() => {
+    if (!user) {
+      setSavedAddresses([]);
+      setSelectedAddressId(null);
+      return;
+    }
+    apiFetch<SavedAddress[]>("/customer/addresses")
+      .then((list) => {
+        setSavedAddresses(list);
+      })
+      .catch(() => setSavedAddresses([]));
+  }, [user]);
 
   const activeCityId = pincodeResult?.serviceable && pincodeResult.city_id
     ? pincodeResult.city_id
@@ -268,7 +293,7 @@ export default function CheckoutPage() {
               {user ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Verified ({user.phone})
+                  Verified ({user.email ? `${user.email} · ` : ""}{user.phone})
                 </span>
               ) : (
                 <button
@@ -276,7 +301,7 @@ export default function CheckoutPage() {
                   onClick={() => openAuthWithCallback(() => {})}
                   className="rounded-xl bg-navy-900 px-4 py-2 text-xs font-semibold text-white hover:bg-royal-700"
                 >
-                  Verify Mobile via OTP
+                  Sign In / Create Account
                 </button>
               )}
             </div>
@@ -310,6 +335,42 @@ export default function CheckoutPage() {
           <div className="rounded-2xl bg-white p-6 shadow-card">
             <p className="text-xs font-semibold uppercase tracking-wider text-gold-600">Step 2</p>
             <h2 className="font-display text-lg font-bold text-navy-900">Service Address & Pincode</h2>
+
+            {savedAddresses.length > 0 && (
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-semibold text-slate-500">
+                  Saved Addresses (Click to autofill)
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {savedAddresses.map((addr) => {
+                    const isSelected = selectedAddressId === addr.id;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => applySavedAddress(addr)}
+                        className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                          isSelected
+                            ? "border-gold-500 bg-gold-50/50 ring-1 ring-gold-500"
+                            : "border-slate-200 bg-slate-50/50 hover:border-navy-900"
+                        }`}
+                      >
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" />
+                        <div className="min-w-0 text-xs">
+                          <p className="font-bold text-navy-900">{addr.label}</p>
+                          <p className="truncate text-slate-600">
+                            {addr.flat_no}, {addr.street_address}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {addr.area} — {addr.pincode}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>

@@ -60,3 +60,4 @@ cp .env.example .env
 # Set strong SECRET_KEY, OTP_PEPPER, APP_ENV=production, ENABLE_DEV_OTP_PREVIEW=false
 docker compose up --build -d
 ```
+

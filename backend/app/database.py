@@ -1,14 +1,31 @@
+import os
 from collections.abc import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
 
+def _normalize_db_url(url: str) -> str:
+    clean = url.strip()
+    if clean.startswith("postgres://"):
+        return "postgresql+psycopg://" + clean[len("postgres://"):]
+    if clean.startswith("postgresql://") and "+psycopg" not in clean:
+        return "postgresql+psycopg://" + clean[len("postgresql://"):]
+    return clean
+
+
+engine_kwargs: dict = {
+    "pool_pre_ping": True,
+    "future": True,
+}
+if os.environ.get("VERCEL"):
+    engine_kwargs["poolclass"] = NullPool
+
 engine = create_engine(
-    settings.database_url,
-    pool_pre_ping=True,
-    future=True,
+    _normalize_db_url(settings.database_url),
+    **engine_kwargs,
 )
 
 SessionLocal = sessionmaker(

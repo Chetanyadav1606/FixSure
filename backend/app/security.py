@@ -1,5 +1,7 @@
+import base64
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -30,6 +32,59 @@ def normalize_phone(phone: str) -> str:
     return f"+91{digits}"
 
 
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+
+
+def normalize_email(email: str) -> str:
+    clean = email.strip().lower()
+    if not clean or len(clean) > 180 or not _EMAIL_RE.match(clean):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please enter a valid email address.",
+        )
+    return clean
+
+
+def validate_password_strength(password: str) -> None:
+    if len(password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Password must be at least 8 characters long.",
+        )
+    if not any(c.isupper() for c in password) or not any(c.islower() for c in password) or not any(c.isdigit() for c in password):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Password must include at least one uppercase letter, one lowercase letter, and one number.",
+        )
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    n, r, p = 16384, 8, 1
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=32)
+    return f"scrypt${n}${r}${p}${base64.b64encode(salt).decode()}${base64.b64encode(derived).decode()}"
+
+
+def verify_password(password: str, stored_hash: Optional[str]) -> bool:
+    if not stored_hash or not stored_hash.startswith("scrypt$"):
+        return False
+    try:
+        _, n_s, r_s, p_s, salt_b64, hash_b64 = stored_hash.split("$", 5)
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(hash_b64)
+        derived = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=int(n_s),
+            r=int(r_s),
+            p=int(p_s),
+            dklen=len(expected),
+        )
+        return hmac.compare_digest(derived, expected)
+    except Exception:
+        return False
+
+
 def generate_otp_code() -> str:
     return f"{secrets.randbelow(900000) + 100000}"
 
@@ -44,14 +99,22 @@ def verify_otp_hash(phone: str, otp_code: str, expected_hash: str) -> bool:
     return hmac.compare_digest(candidate, expected_hash)
 
 
-def create_access_token(user_id: int, role: str, phone: str) -> str:
+def create_access_token(
+    user_id: int,
+    role: str,
+    phone: str,
+    session_version: int = 1,
+    ttl_hours: Optional[int] = None,
+) -> str:
     now = utcnow()
+    hours = ttl_hours if ttl_hours is not None else settings.session_ttl_hours
     payload = {
         "sub": str(user_id),
         "role": role,
         "phone": phone,
+        "sv": session_version,
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(hours=settings.session_ttl_hours)).timestamp()),
+        "exp": int((now + timedelta(hours=hours)).timestamp()),
     }
     return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
 
@@ -94,6 +157,9 @@ def get_current_user_optional(
     user = db.get(User, user_id)
     if not user or not user.is_active:
         return None
+    token_sv = payload.get("sv")
+    if token_sv is not None and token_sv != user.session_version:
+        return None
     return user
 
 
@@ -115,6 +181,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is inactive or missing.",
+        )
+    token_sv = payload.get("sv")
+    if token_sv is not None and token_sv != user.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired or invalidated. Please sign in again.",
         )
     return user
 

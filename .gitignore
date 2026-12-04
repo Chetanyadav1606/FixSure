@@ -18,6 +18,9 @@ npm-debug.log*
 !.env.example
 *.pem
 *.key
+*firebase-adminsdk*.json
+*service-account*.json
+firebase-service-account.json
 
 # Local Databases & Logs
 *.db
@@ -30,3 +33,5 @@ pgdata/
 research/
 .DS_Store
 Thumbs.db
+.vercel
+.env*

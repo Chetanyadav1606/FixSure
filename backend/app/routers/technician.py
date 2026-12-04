@@ -3,6 +3,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.email_service import send_repair_completed_email, send_repair_status_email
 from app.models import (
     Booking,
     BookingStatusHistory,
@@ -87,7 +88,11 @@ def update_assigned_booking(
     user: User = Depends(require_roles("technician", "admin")),
     db: Session = Depends(get_db),
 ):
-    booking = db.scalar(select(Booking).where(Booking.booking_code == booking_code.strip().upper()))
+    booking = db.scalar(
+        select(Booking)
+        .options(joinedload(Booking.device_model))
+        .where(Booking.booking_code == booking_code.strip().upper())
+    )
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found.")
     if user.role != "admin" and booking.technician_id != user.id:
@@ -145,5 +150,33 @@ def update_assigned_booking(
             notes=payload.notes or f"Updated to {payload.status} by technician.",
         )
     )
+    b_code = booking.booking_code
+    b_status = booking.status
+    b_total = str(booking.total_inr)
+    device_name = booking.device_model.name if booking.device_model else "Device"
+    customer_user_id = booking.customer_id
+    snap = booking.address_snapshot or {}
+
     db.commit()
-    return {"message": "Booking updated.", "booking_code": booking.booking_code, "status": booking.status}
+    customer_user = db.get(User, customer_user_id) if customer_user_id else None
+    recipient_email = snap.get("customer_email") or (customer_user.email if customer_user else None)
+    if recipient_email:
+        customer_name = snap.get("customer_name") or (customer_user.name if customer_user else None) or "Customer"
+        if payload.status == "completed":
+            send_repair_completed_email(
+                to_email=recipient_email,
+                name=customer_name,
+                booking_code=b_code,
+                device_name=device_name,
+                total_inr=b_total,
+            )
+        else:
+            send_repair_status_email(
+                to_email=recipient_email,
+                name=customer_name,
+                booking_code=b_code,
+                device_name=device_name,
+                new_status=payload.status,
+                notes=payload.notes,
+            )
+    return {"message": "Booking updated.", "booking_code": b_code, "status": b_status}

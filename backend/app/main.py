@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,9 +14,14 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
+allowed_origins = [settings.frontend_origin, "http://127.0.0.1:3000", "http://localhost:3000"]
+if os.environ.get("VERCEL_URL"):
+    allowed_origins.append(f"https://{os.environ['VERCEL_URL']}")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_origin, "http://127.0.0.1:3000", "http://localhost:3000"],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

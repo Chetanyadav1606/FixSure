@@ -5,13 +5,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  CalendarCheck,
   ChevronDown,
+  HelpCircle,
+  LogOut,
   MapPin,
   Menu,
   MessageCircle,
   Phone,
   Search,
+  ShieldCheck,
   ShoppingBag,
+  Smartphone,
   User as UserIcon,
   X,
 } from "lucide-react";
@@ -25,6 +30,23 @@ const NAV_LINKS = [
   { label: "MacBook", href: "/repair/macbook-repair" },
   { label: "Watch", href: "/repair/smartwatch-repair" },
 ];
+
+function getInitials(name?: string | null): string {
+  if (!name || !name.trim()) return "FS";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getFirstName(name?: string | null): string {
+  if (!name || !name.trim()) return "Account";
+  return name.trim().split(/\s+/)[0];
+}
+
+function maskPhone(phone: string): string {
+  if (phone.length < 6) return phone;
+  return `${phone.slice(0, 3)} ******${phone.slice(-4)}`;
+}
 
 export function Header() {
   const router = useRouter();
@@ -45,6 +67,7 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -75,17 +98,16 @@ export function Header() {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
       }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
-  const dashboardHref =
-    user?.role === "admin"
-      ? "/admin"
-      : user?.role === "technician"
-      ? "/technician"
-      : "/dashboard";
+  const firstName = getFirstName(user?.name);
+  const initials = getInitials(user?.name);
 
   return (
     <header
@@ -227,51 +249,128 @@ export function Header() {
           </Link>
 
           {user ? (
-            <div className="relative">
+            <div ref={accountRef} className="relative">
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((v) => !v)}
-                className="flex h-9 items-center gap-1.5 rounded-full bg-navy-900 px-3 text-xs font-semibold text-white transition hover:bg-royal-700 sm:h-10 sm:px-3.5 sm:text-sm"
+                aria-label="Account Menu"
+                className="flex h-8 items-center gap-2 rounded-full border border-gold-500/40 bg-navy-900 pl-1 pr-2.5 text-xs font-semibold text-white transition hover:bg-royal-700 sm:h-10 sm:pr-3.5 sm:text-sm"
               >
-                <UserIcon className="h-4 w-4 text-gold-400" />
-                <span className="hidden max-w-[90px] truncate sm:inline">
-                  {user.name || user.phone}
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-500 text-[11px] font-bold text-navy-950 sm:h-7 sm:w-7">
+                  {initials}
                 </span>
+                <span className="hidden max-w-[96px] truncate min-[380px]:inline">
+                  Hi, {firstName}
+                </span>
+                <ChevronDown className="hidden h-3.5 w-3.5 text-gold-400 sm:block" />
               </button>
-              {accountMenuOpen && (
-                <div className="absolute right-0 top-12 z-50 w-52 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl">
-                  <div className="border-b border-slate-100 px-3 py-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gold-600">
-                      {user.role}
-                    </p>
-                    <p className="truncate text-sm font-semibold text-navy-900">{user.phone}</p>
-                  </div>
-                  <Link
-                    href={dashboardHref}
-                    onClick={() => setAccountMenuOpen(false)}
-                    className="mt-1 block rounded-xl px-3 py-2 text-sm font-medium text-navy-900 hover:bg-ivory"
+
+              <AnimatePresence>
+                {accountMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                    transition={{ duration: 0.16 }}
+                    className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
                   >
-                    My Dashboard
-                  </Link>
-                  <Link
-                    href="/track"
-                    onClick={() => setAccountMenuOpen(false)}
-                    className="block rounded-xl px-3 py-2 text-sm font-medium text-navy-900 hover:bg-ivory"
-                  >
-                    Track Booking
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      logout();
-                    }}
-                    className="mt-1 w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50"
-                  >
-                    Sign Out
-                  </button>
-                </div>
-              )}
+                    <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy-900 font-display text-xs font-bold text-gold-400">
+                        {initials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-navy-900">
+                          {user.name || "FixSure Customer"}
+                        </p>
+                        <p className="text-xs text-slate-500">{maskPhone(user.phone)}</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-1 space-y-0.5 text-sm">
+                      <Link
+                        href="/dashboard?tab=profile"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <UserIcon className="h-4 w-4 text-gold-600" />
+                        <span>My Profile</span>
+                      </Link>
+                      <Link
+                        href="/dashboard?tab=bookings"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <CalendarCheck className="h-4 w-4 text-gold-600" />
+                        <span>My Bookings</span>
+                      </Link>
+                      <Link
+                        href="/dashboard?tab=addresses"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <MapPin className="h-4 w-4 text-gold-600" />
+                        <span>Saved Addresses</span>
+                      </Link>
+                      <Link
+                        href="/dashboard?tab=devices"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <Smartphone className="h-4 w-4 text-gold-600" />
+                        <span>My Devices</span>
+                      </Link>
+                      <Link
+                        href="/dashboard?tab=warranties"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <ShieldCheck className="h-4 w-4 text-gold-600" />
+                        <span>My Warranties</span>
+                      </Link>
+                      <Link
+                        href="/dashboard?tab=support"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-medium text-navy-900 hover:bg-ivory"
+                      >
+                        <HelpCircle className="h-4 w-4 text-gold-600" />
+                        <span>Help &amp; Support</span>
+                      </Link>
+                      {user.role === "admin" && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block rounded-xl bg-navy-900/5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-royal-700 hover:bg-ivory"
+                        >
+                          Admin Operations Console →
+                        </Link>
+                      )}
+                      {user.role === "technician" && (
+                        <Link
+                          href="/technician"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block rounded-xl bg-navy-900/5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-royal-700 hover:bg-ivory"
+                        >
+                          Technician Portal →
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="mt-1 border-t border-slate-100 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          logout();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        <span>Logout</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           ) : (
             <button
