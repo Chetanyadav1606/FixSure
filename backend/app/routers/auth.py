@@ -13,7 +13,7 @@ from app.email_service import (
     send_signup_otp_email,
     send_welcome_email,
 )
-from app.models import EmailChallenge, OtpChallenge, User
+from app.models import AdminNotification, EmailChallenge, OtpChallenge, User
 from app.schemas import (
     ChangePasswordIn,
     EmailChangeRequestIn,
@@ -195,6 +195,15 @@ def register_customer(payload: RegisterIn, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
+    db.add(
+        AdminNotification(
+            category="customer_signup",
+            title=f"New Customer Registration: {clean_name}",
+            message=f"{clean_name} ({email}) registered.",
+            entity_type="user",
+            entity_id=str(user.id),
+        )
+    )
     db.commit()
     return {
         "message": "Verification code sent to your email address.",

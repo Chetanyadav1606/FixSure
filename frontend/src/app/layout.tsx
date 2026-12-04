@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { CityModal } from "@/components/CityModal";
 import { AuthModal } from "@/components/AuthModal";
 import { FloatingConcierge } from "@/components/FloatingConcierge";
+import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -59,6 +60,7 @@ export default function RootLayout({
           <CityModal />
           <AuthModal />
           <FloatingConcierge />
+          <AnalyticsTracker />
         </FixSureProvider>
       </body>
     </html>

@@ -456,6 +456,8 @@ export function AuthModal() {
                       <Mail className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
                       <input
                         type="email"
+                        name="email"
+                        autoComplete="email"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -471,6 +473,8 @@ export function AuthModal() {
                       <Lock className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
                       <input
                         type={showPassword ? "text" : "password"}
+                        name="password"
+                        autoComplete="current-password"
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}

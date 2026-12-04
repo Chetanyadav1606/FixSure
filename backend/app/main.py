@@ -1,10 +1,15 @@
 import os
+import secrets
+import time
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import admin, auth, bookings, catalog, content, customer, locations, technician
+from app.database import SessionLocal
+from app.models import ApiTelemetryLog, ErrorEvent
+from app.routers import admin, analytics, auth, bookings, catalog, command_center, content, customer, enquiries, locations, management, support, technician
 
 app = FastAPI(
     title=settings.app_name,
@@ -42,3 +47,73 @@ app.include_router(customer.router, prefix=API_PREFIX)
 app.include_router(technician.router, prefix=API_PREFIX)
 app.include_router(admin.router, prefix=API_PREFIX)
 app.include_router(content.router, prefix=API_PREFIX)
+app.include_router(enquiries.router, prefix=API_PREFIX)
+app.include_router(management.router, prefix=API_PREFIX)
+app.include_router(analytics.router, prefix=API_PREFIX)
+app.include_router(support.router, prefix=API_PREFIX)
+app.include_router(command_center.router, prefix=API_PREFIX)
+
+
+@app.middleware("http")
+async def telemetry_and_error_middleware(request: Request, call_next):
+    path = request.url.path
+    if not path.startswith("/api/v1") or path.startswith("/api/v1/analytics/track"):
+        return await call_next(request)
+
+    corr_id = request.headers.get("x-correlation-id") or f"REQ-{secrets.token_hex(4).upper()}"
+    start = time.perf_counter()
+    category = "auth" if "/auth" in path or "/management/login" in path else (
+        "booking" if "/bookings" in path else ("management" if "/management" in path else "api")
+    )
+    try:
+        response = await call_next(request)
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        try:
+            with SessionLocal() as db:
+                db.add(
+                    ApiTelemetryLog(
+                        method=request.method[:12],
+                        path=path[:180],
+                        status_code=response.status_code,
+                        latency_ms=latency_ms,
+                        category=category,
+                        correlation_id=corr_id[:40],
+                    )
+                )
+                db.commit()
+        except Exception:
+            pass
+        response.headers["X-Correlation-ID"] = corr_id
+        return response
+    except Exception as exc:
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        safe_summary = f"{type(exc).__name__} on {request.method} {path}"
+        try:
+            with SessionLocal() as db:
+                db.add(
+                    ApiTelemetryLog(
+                        method=request.method[:12],
+                        path=path[:180],
+                        status_code=500,
+                        latency_ms=latency_ms,
+                        category=category,
+                        correlation_id=corr_id[:40],
+                    )
+                )
+                db.add(
+                    ErrorEvent(
+                        correlation_id=corr_id[:40],
+                        service=category,
+                        severity="error",
+                        category=type(exc).__name__[:60],
+                        summary=safe_summary[:500],
+                    )
+                )
+                db.commit()
+        except Exception:
+            pass
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error.", "correlation_id": corr_id},
+            headers={"X-Correlation-ID": corr_id},
+        )

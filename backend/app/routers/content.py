@@ -17,6 +17,10 @@ def get_public_config(db: Session = Depends(get_db)):
         "company": data.get("company", {}),
         "testimonials": data.get("testimonials", {"enabled": False, "items": []}),
         "faqs": data.get("faqs", {"items": []}),
+        "banners": data.get("banners", {}),
+        "announcement": data.get("announcement", {"enabled": False, "text": ""}),
+        "policies": data.get("policies", {}),
+        "seo": data.get("seo", {}),
     }
 
 

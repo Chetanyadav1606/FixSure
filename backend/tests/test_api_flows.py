@@ -199,6 +199,22 @@ def test_custom_email_signup_login_recovery_and_security(client: TestClient, mon
     assert ok_login.json()["user"]["name"] == "Rahul Sharma"
     assert ok_login.json()["user"]["email_verified"] is True
 
+    # 6b. Logout -> fresh session login with the exact same email & password must succeed
+    out_res = client.post("/api/v1/auth/logout", headers={"Authorization": f"Bearer {token_v1}"})
+    assert out_res.status_code == 200
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_v1}"}).status_code == 401
+
+    with TestClient(app) as fresh_client:
+        relogin = fresh_client.post(
+            "/api/v1/auth/login",
+            json={"email": f"  {email.upper()} ", "password": "StrongPass1", "remember_me": True},
+        )
+        assert relogin.status_code == 200, relogin.text
+        token_v1_re = relogin.json()["access_token"]
+        me_re = fresh_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_v1_re}"})
+        assert me_re.status_code == 200
+        assert me_re.json()["email"] == email
+
     # 7. Forgot password + reset invalidates old session
     fg = client.post("/api/v1/auth/password/forgot", json={"email": email})
     assert fg.status_code == 200
@@ -215,11 +231,12 @@ def test_custom_email_signup_login_recovery_and_security(client: TestClient, mon
     )
     assert rst.status_code == 200, rst.text
 
-    # Old token_v1 must now be rejected because session_version incremented
-    stale_me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_v1}"})
+    # Old token must now be rejected because session_version incremented
+    stale_me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token_v1_re}"})
     assert stale_me.status_code == 401
 
-    # New password works
+    # Old password rejected, new password works
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": "StrongPass1"}).status_code == 401
     ok_login2 = client.post("/api/v1/auth/login", json={"email": email, "password": "NewStrongPass2"})
     assert ok_login2.status_code == 200
 
@@ -295,3 +312,391 @@ def test_customer_addresses_devices_and_warranties(client: TestClient):
 
     assert client.delete(f"/api/v1/customer/devices/{dev_id}", headers=headers_a).status_code == 200
     assert client.delete(f"/api/v1/customer/addresses/{addr_id}", headers=headers_a).status_code == 200
+
+
+def test_super_admin_security_catalog_enquiries_and_cms(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
+    import app.routers.enquiries as enq_router
+    import app.routers.management as mgmt_router
+    from app.database import SessionLocal
+    from app.models import AdminSecurityProfile, User
+    from app.security import hash_password, utcnow
+    from app.totp import _totp_at, generate_totp_secret
+
+    monkeypatch.setattr(enq_router, "send_enquiry_owner_notification_email", lambda **_kw: True)
+    monkeypatch.setattr(enq_router, "send_enquiry_customer_ack_email", lambda **_kw: True)
+    monkeypatch.setattr(mgmt_router, "send_enquiry_reply_email", lambda **_kw: True)
+    monkeypatch.setattr(mgmt_router, "send_suspicious_admin_login_email", lambda *_a, **_kw: True)
+
+    # 1. Anonymous & customer requests to /management/* are rejected
+    client.cookies.clear()
+    assert client.get("/api/v1/management/overview").status_code == 401
+    cust_phone = f"92{secrets.randbelow(89999999) + 10000000}"
+    cust_auth = _login_phone(client, cust_phone)
+    cust_headers = {"Authorization": f"Bearer {cust_auth['access_token']}"}
+    assert client.get("/api/v1/management/overview", headers=cust_headers).status_code == 403
+    assert client.get("/api/v1/management/enquiries", headers=cust_headers).status_code == 403
+    assert client.get("/api/v1/management/customers", headers=cust_headers).status_code == 403
+
+    # 2. Provision temporary test Super Admin (if none exists) and verify DB single-super-admin constraint
+    sa_email = f"owner_{secrets.token_hex(4)}@fixsure.test"
+    sa_phone = f"+9191{secrets.randbelow(89999999) + 10000000}"
+    sa_pass = "SuperOwnerPass99"
+    totp_secret = generate_totp_secret()
+    created_sa_id = None
+
+    with SessionLocal() as db:
+        existing = db.scalar(select(User).where(User.role == "super_admin"))
+        if existing:
+            created_sa_id = None
+            existing.email = sa_email
+            existing.password_hash = hash_password(sa_pass)
+            sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == existing.id))
+            if not sec:
+                sec = AdminSecurityProfile(user_id=existing.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[])
+                db.add(sec)
+            else:
+                sec.totp_secret = totp_secret
+                sec.totp_enabled = True
+            db.commit()
+        else:
+            sa = User(
+                name="Test Owner",
+                email=sa_email,
+                phone=sa_phone,
+                password_hash=hash_password(sa_pass),
+                email_verified=True,
+                email_verified_at=utcnow(),
+                role="super_admin",
+                is_active=True,
+            )
+            db.add(sa)
+            db.flush()
+            created_sa_id = sa.id
+            db.add(AdminSecurityProfile(user_id=sa.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[]))
+            db.commit()
+
+        # Attempting to insert a second super_admin must fail at DB level
+        dup_sa = User(
+            name="Rogue Admin",
+            email=f"rogue_{secrets.token_hex(4)}@fixsure.test",
+            phone=f"+9190{secrets.randbelow(89999999) + 10000000}",
+            role="super_admin",
+            is_active=True,
+        )
+        db.add(dup_sa)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+    try:
+        # 3. Super Admin login requires TOTP 2FA when enabled
+        step1 = client.post("/api/v1/management/login", json={"email": sa_email, "password": sa_pass})
+        assert step1.status_code == 200
+        assert step1.json()["requires_totp"] is True
+
+        import time
+        valid_totp = _totp_at(totp_secret, int(time.time()) // 30)
+        step2 = client.post(
+            "/api/v1/management/login",
+            json={"email": sa_email, "password": sa_pass, "totp_code": valid_totp},
+        )
+        assert step2.status_code == 200, step2.text
+        sa_headers = {"Authorization": f"Bearer {step2.json()['access_token']}"}
+
+        # 4. Overview & Media upload
+        ov = client.get("/api/v1/management/overview", headers=sa_headers)
+        assert ov.status_code == 200
+        assert "total_customers" in ov.json()
+
+        tiny_png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        up = client.post(
+            "/api/v1/management/media/upload",
+            json={"filename": "dot.png", "mime_type": "image/png", "data_base64": tiny_png_b64},
+            headers=sa_headers,
+        )
+        assert up.status_code == 201, up.text
+        media_url = up.json()["url"]
+        assert client.get(media_url).status_code == 200
+
+        # 5. Public enquiry -> Admin inbox -> Reply
+        enq = client.post(
+            "/api/v1/enquiries",
+            json={
+                "name": "Corporate Lead",
+                "email": f"lead_{secrets.token_hex(3)}@company.test",
+                "enquiry_type": "Corporate and bulk repairs",
+                "company_name": "Acme Corp",
+                "device_count": 25,
+                "message": "Need bulk screen and battery repairs for 25 devices.",
+                "privacy_consent": True,
+            },
+        )
+        assert enq.status_code == 201, enq.text
+        ref = enq.json()["reference_code"]
+        assert ref.startswith("ENQ-")
+
+        inbox = client.get("/api/v1/management/enquiries", params={"corporate_only": True}, headers=sa_headers)
+        assert inbox.status_code == 200
+        match = next(e for e in inbox.json() if e["reference_code"] == ref)
+        rep = client.post(
+            f"/api/v1/management/enquiries/{match['id']}/reply",
+            json={"subject": f"Re: {ref}", "body": "We can service all 25 devices."},
+            headers=sa_headers,
+        )
+        assert rep.status_code == 200
+
+        # 6. CMS sanitization & reflection
+        cms_res = client.put(
+            "/api/v1/management/cms",
+            json={
+                "key": "announcement",
+                "value_json": {"enabled": False, "text": "Safe banner<script>alert(1)</script>"},
+            },
+            headers=sa_headers,
+        )
+        assert cms_res.status_code == 200
+        pub_cfg = client.get("/api/v1/content/config").json()
+        assert "<script>" not in pub_cfg["announcement"]["text"]
+    finally:
+        if created_sa_id:
+            with SessionLocal() as db:
+                row = db.get(User, created_sa_id)
+                if row:
+                    db.delete(row)
+                    db.commit()
+
+
+def test_command_center_analytics_support_health_and_finance() -> None:
+    import time
+    import uuid
+    from sqlalchemy import select
+    from app.database import SessionLocal
+    from app.models import AdminSecurityProfile, User
+    from app.security import hash_password, utcnow
+    from app.totp import _totp_at, generate_totp_secret
+
+    client = TestClient(app)
+    suffix = uuid.uuid4().hex[:8]
+    c1_email = f"cc_c1_{suffix}@example.com"
+    c2_email = f"cc_c2_{suffix}@example.com"
+    pw = "StrongPass@123"
+    sa_email = f"cc_sa_{suffix}@example.com"
+
+    # 1. Visitor analytics tracking, dedupe, and /management exclusion
+    v_sid = f"vs_{suffix}"
+    dedupe = f"dk_{suffix}"
+    t1 = client.post(
+        "/api/v1/analytics/track",
+        json={
+            "session_id": v_sid,
+            "page_path": "/",
+            "event_name": "page_view",
+            "dedupe_key": dedupe,
+            "referrer": "https://google.com",
+            "utm_source": "google",
+        },
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0"},
+    )
+    assert t1.status_code == 200
+    assert t1.json().get("recorded") is True
+
+    t_dup = client.post(
+        "/api/v1/analytics/track",
+        json={"session_id": v_sid, "page_path": "/", "event_name": "page_view", "dedupe_key": dedupe},
+    )
+    assert t_dup.status_code == 200
+    assert t_dup.json().get("duplicate") is True
+
+    t_mgmt = client.post(
+        "/api/v1/analytics/track",
+        json={"session_id": v_sid, "page_path": "/management", "event_name": "page_view"},
+    )
+    assert t_mgmt.status_code == 200
+    assert t_mgmt.json().get("recorded") is False
+    assert t_mgmt.json().get("reason") == "internal_route"
+
+    # 2. Register two verified customers via DB helper + login
+    def _create_verified_customer(email: str) -> str:
+        res = client.post(
+            "/api/v1/auth/register",
+            json={
+                "name": "Command Customer",
+                "email": email,
+                "phone": f"9{secrets.randbelow(899999999) + 100000000}",
+                "password": pw,
+                "confirm_password": pw,
+                "accept_terms": True,
+            },
+        )
+        assert res.status_code in (200, 201), res.text
+        with SessionLocal() as db:
+            u = db.query(User).filter(User.email == email.lower()).first()
+            assert u is not None
+            u.email_verified = True
+            u.email_verified_at = utcnow()
+            u.is_active = True
+            db.commit()
+        lres = client.post("/api/v1/auth/login", json={"email": email, "password": pw})
+        assert lres.status_code == 200
+        return lres.json()["access_token"]
+
+    c1_token = _create_verified_customer(c1_email)
+    c2_token = _create_verified_customer(c2_email)
+    c1_headers = {"Authorization": f"Bearer {c1_token}"}
+    c2_headers = {"Authorization": f"Bearer {c2_token}"}
+
+    # 3. Customer support ticket creation + ownership isolation
+    t_res = client.post(
+        "/api/v1/support/tickets",
+        json={
+            "subject": "Display calibration question",
+            "category": "Technical issue",
+            "priority": "high",
+            "description": "Is TrueTone calibrated after OLED replacement?",
+        },
+        headers=c1_headers,
+    )
+    assert t_res.status_code == 201
+    ticket_code = t_res.json()["ticket_code"]
+    assert ticket_code.startswith("TKT-")
+
+    c1_get = client.get(f"/api/v1/support/tickets/{ticket_code}", headers=c1_headers)
+    assert c1_get.status_code == 200
+    assert len(c1_get.json()["messages"]) == 1
+
+    c2_get = client.get(f"/api/v1/support/tickets/{ticket_code}", headers=c2_headers)
+    assert c2_get.status_code == 404
+
+    # 4. Customer must be rejected with 403 from Command Center admin endpoints
+    for path in [
+        "/api/v1/management/command/overview",
+        "/api/v1/management/visitors/analytics",
+        "/api/v1/management/visitors/live",
+        "/api/v1/management/activity",
+        "/api/v1/management/finance",
+        "/api/v1/management/system/health",
+        "/api/v1/management/system/performance",
+        "/api/v1/management/errors",
+        "/api/v1/management/security/events",
+    ]:
+        forbidden = client.get(path, headers=c1_headers)
+        assert forbidden.status_code == 403, f"Expected 403 for {path}, got {forbidden.status_code}"
+
+    # 5. Super admin token: internal note isolation + command center endpoints
+    totp_secret = generate_totp_secret()
+    created_sa_id: int | None = None
+    orig_sa_state: tuple[int, str, str, str | None, bool] | None = None
+    with SessionLocal() as db:
+        existing_sa = db.scalar(select(User).where(User.role == "super_admin"))
+        if existing_sa:
+            sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == existing_sa.id))
+            orig_sa_state = (
+                existing_sa.id,
+                existing_sa.email,
+                existing_sa.password_hash or "",
+                sec.totp_secret if sec else None,
+                sec.totp_enabled if sec else False,
+            )
+            existing_sa.email = sa_email
+            existing_sa.password_hash = hash_password("AdminStrong@123")
+            if not sec:
+                db.add(AdminSecurityProfile(user_id=existing_sa.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[]))
+            else:
+                sec.totp_secret = totp_secret
+                sec.totp_enabled = True
+            db.commit()
+        else:
+            sa = User(
+                name="Command Super Admin",
+                email=sa_email,
+                phone=f"+919{secrets.randbelow(899999999) + 100000000}",
+                password_hash=hash_password("AdminStrong@123"),
+                role="super_admin",
+                email_verified=True,
+                email_verified_at=utcnow(),
+                is_active=True,
+            )
+            db.add(sa)
+            db.flush()
+            db.add(AdminSecurityProfile(user_id=sa.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[]))
+            db.commit()
+            created_sa_id = sa.id
+
+    try:
+        sa_login = client.post(
+            "/api/v1/management/login",
+            json={
+                "email": sa_email,
+                "password": "AdminStrong@123",
+                "totp_code": _totp_at(totp_secret, int(time.time()) // 30),
+            },
+        )
+        assert sa_login.status_code == 200, sa_login.text
+        sa_headers = {"Authorization": f"Bearer {sa_login.json()['access_token']}"}
+
+        # Admin internal note (must stay hidden from customer) + public reply
+        note_res = client.post(
+            f"/api/v1/management/tickets/{ticket_code}/reply",
+            json={"body": "Internal technician escalation note", "is_internal_note": True},
+            headers=sa_headers,
+        )
+        assert note_res.status_code == 200, note_res.text
+
+        pub_res = client.post(
+            f"/api/v1/management/tickets/{ticket_code}/reply",
+            json={"body": "Yes, TrueTone & FaceID sensors are preserved.", "is_internal_note": False},
+            headers=sa_headers,
+        )
+        assert pub_res.status_code == 200, pub_res.text
+
+        patch_res = client.patch(
+            f"/api/v1/management/tickets/{ticket_code}",
+            json={"status": "resolved"},
+            headers=sa_headers,
+        )
+        assert patch_res.status_code == 200, patch_res.text
+
+        c1_after = client.get(f"/api/v1/support/tickets/{ticket_code}", headers=c1_headers)
+        assert c1_after.status_code == 200
+        msgs = c1_after.json()["messages"]
+        assert len(msgs) == 2
+        assert all("Internal technician" not in m["body"] for m in msgs)
+
+        # Verify Command Center endpoints succeed for super_admin
+        for path in [
+            "/api/v1/management/command/overview",
+            "/api/v1/management/visitors/analytics",
+            "/api/v1/management/visitors/live",
+            "/api/v1/management/activity",
+            "/api/v1/management/finance",
+            "/api/v1/management/system/health",
+            "/api/v1/management/system/performance",
+            "/api/v1/management/errors",
+            "/api/v1/management/security/events",
+        ]:
+            ok = client.get(path, headers=sa_headers)
+            assert ok.status_code == 200, f"Expected 200 for {path}, got {ok.status_code}: {ok.text}"
+
+        overview = client.get("/api/v1/management/command/overview", headers=sa_headers).json()
+        assert "kpis" in overview and "funnel" in overview
+        health = client.get("/api/v1/management/system/health", headers=sa_headers).json()
+        assert health["database"]["status"] == "operational"
+    finally:
+        with SessionLocal() as db:
+            if created_sa_id:
+                row = db.get(User, created_sa_id)
+                if row:
+                    db.delete(row)
+            elif orig_sa_state:
+                sid, o_email, o_pw, o_totp, o_enabled = orig_sa_state
+                row = db.get(User, sid)
+                if row:
+                    row.email = o_email
+                    row.password_hash = o_pw
+                sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == sid))
+                if sec:
+                    sec.totp_secret = o_totp
+                    sec.totp_enabled = o_enabled
+            db.commit()

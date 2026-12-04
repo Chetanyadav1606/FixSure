@@ -10,6 +10,7 @@ from app.database import get_db
 from app.email_service import send_booking_cancelled_email, send_booking_confirmation_email
 from app.models import (
     Address,
+    AdminNotification,
     AppointmentSlot,
     Booking,
     BookingItem,
@@ -263,6 +264,15 @@ def create_booking(
             notes="Booking confirmed via FixSure portal.",
         )
     )
+    db.add(
+        AdminNotification(
+            category="booking_created",
+            title=f"New Booking {booking.booking_code}",
+            message=f"{payload.customer_name.strip()} booked {model.name} for {slot.slot_date}.",
+            entity_type="booking",
+            entity_id=booking.booking_code,
+        )
+    )
 
     db.commit()
     created = db.scalar(
@@ -389,6 +399,15 @@ def cancel_booking(
             to_status="cancelled",
             changed_by_user_id=user.id,
             notes=f"Cancelled: {booking.cancellation_reason}",
+        )
+    )
+    db.add(
+        AdminNotification(
+            category="booking_cancelled",
+            title=f"Booking Cancelled {booking.booking_code}",
+            message=f"Reason: {booking.cancellation_reason}",
+            entity_type="booking",
+            entity_id=booking.booking_code,
         )
     )
     db.commit()

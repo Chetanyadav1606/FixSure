@@ -1,10 +1,11 @@
+import base64
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Brand, DeviceCategory, DeviceIssuePrice, DeviceModel, RepairIssue
+from app.models import Brand, DeviceCategory, DeviceIssuePrice, DeviceModel, MediaAsset, RepairIssue
 from app.schemas import BrandOut, CategoryOut, DeviceIssuePriceOut, DeviceModelOut
 
 router = APIRouter(prefix="/catalog", tags=["Catalog"])
@@ -161,3 +162,16 @@ def get_model_detail(slug: str, city_id: Optional[int] = None, db: Session = Dep
 @router.get("/issues")
 def list_repair_issues(db: Session = Depends(get_db)):
     return db.scalars(select(RepairIssue).where(RepairIssue.is_active.is_(True)).order_by(RepairIssue.sort_order)).all()
+
+
+@router.get("/media/{asset_id}")
+def get_media_asset(asset_id: int, db: Session = Depends(get_db)):
+    asset = db.get(MediaAsset, asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    raw = base64.b64decode(asset.data_base64)
+    return Response(
+        content=raw,
+        media_type=asset.mime_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )

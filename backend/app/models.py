@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     Numeric,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +25,9 @@ from app.database import Base
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index("uq_single_super_admin", "role", unique=True, postgresql_where=text("role = 'super_admin'")),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     phone: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)
@@ -109,6 +114,8 @@ class Brand(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     slug: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
     logo_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    logo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -122,7 +129,13 @@ class DeviceModel(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
     slug: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
     series: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, index=True)
-    image_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    model_number: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    release_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    gallery_urls: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    seo_title: Mapped[Optional[str]] = mapped_column(String(180), nullable=True)
+    seo_description: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
     is_popular: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -141,6 +154,7 @@ class RepairIssue(Base):
     icon_name: Mapped[str] = mapped_column(String(60), default="wrench", nullable=False)
     estimated_duration_mins: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     warranty_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    parts_quality: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -299,6 +313,8 @@ class TechnicianProfile(Base):
     employee_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     city_id: Mapped[int] = mapped_column(ForeignKey("cities.id", ondelete="RESTRICT"), index=True)
     specialties: Mapped[str] = mapped_column(String(255), default="Smartphones & Tablets", nullable=False)
+    supported_categories: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    service_areas: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     completed_jobs_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
@@ -412,3 +428,243 @@ class EmailChallenge(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AdminSecurityProfile(Base):
+    __tablename__ = "admin_security_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    totp_secret: Mapped[str] = mapped_column(String(64), nullable=False)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    recovery_codes_hashes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    last_login_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    last_login_ua: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AdminLoginHistory(Base):
+    __tablename__ = "admin_login_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    email_attempted: Mapped[str] = mapped_column(String(180), nullable=False)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    success: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    failure_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    is_suspicious: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AdminNotification(Base):
+    __tablename__ = "admin_notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    category: Mapped[str] = mapped_column(String(60), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    entity_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Enquiry(Base):
+    __tablename__ = "enquiries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reference_code: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    enquiry_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    company_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    device_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    device_types: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    service_location: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), default="normal", server_default="normal", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="new", server_default="new", index=True, nullable=False)
+    is_corporate: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True, nullable=False)
+    lead_stage: Mapped[str] = mapped_column(String(32), default="new_lead", server_default="new_lead", nullable=False)
+    follow_up_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    replies: Mapped[list["EnquiryReply"]] = relationship(back_populates="enquiry", cascade="all, delete-orphan")
+
+
+class EnquiryReply(Base):
+    __tablename__ = "enquiry_replies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiries.id", ondelete="CASCADE"), index=True, nullable=False)
+    sender_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    delivery_status: Mapped[str] = mapped_column(String(24), default="sent", nullable=False)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    enquiry: Mapped["Enquiry"] = relationship(back_populates="replies")
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    data_base64: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class WarrantyClaim(Base):
+    __tablename__ = "warranty_claims"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True, nullable=False)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    issue_description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="open", server_default="open", nullable=False)
+    resolution_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+
+class VisitorSession(Base):
+    __tablename__ = "visitor_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    entry_page: Mapped[str] = mapped_column(String(255), nullable=False)
+    current_page: Mapped[str] = mapped_column(String(255), nullable=False)
+    exit_page: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    referrer: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    utm_source: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    utm_medium: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    utm_campaign: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    device_type: Mapped[str] = mapped_column(String(24), default="desktop", nullable=False)
+    browser: Mapped[str] = mapped_column(String(60), default="Other", nullable=False)
+    os: Mapped[str] = mapped_column(String(60), default="Other", nullable=False)
+    country_region: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    page_views_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+
+
+class AnalyticsEvent(Base):
+    __tablename__ = "analytics_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    event_name: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    page_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    dedupe_key: Mapped[Optional[str]] = mapped_column(String(128), unique=True, nullable=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+
+
+class BusinessActivityEvent(Base):
+    __tablename__ = "business_activity_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    actor_label: Mapped[str] = mapped_column(String(180), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    entity_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="ok", nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+
+
+class SupportTicket(Base):
+    __tablename__ = "support_tickets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_code: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    booking_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"), nullable=True, index=True)
+    category: Mapped[str] = mapped_column(String(60), default="General support", nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), default="normal", server_default="normal", index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(28), default="new", server_default="new", index=True, nullable=False)
+    first_responded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reopened_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    messages: Mapped[list["SupportTicketMessage"]] = relationship(back_populates="ticket", cascade="all, delete-orphan")
+
+
+class SupportTicketMessage(Base):
+    __tablename__ = "support_ticket_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id", ondelete="CASCADE"), index=True, nullable=False)
+    sender_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    sender_role: Mapped[str] = mapped_column(String(24), default="customer", nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    is_internal_note: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    attachment_asset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    ticket: Mapped["SupportTicket"] = relationship(back_populates="messages")
+
+
+class ApiTelemetryLog(Base):
+    __tablename__ = "api_telemetry_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    method: Mapped[str] = mapped_column(String(12), nullable=False)
+    path: Mapped[str] = mapped_column(String(180), index=True, nullable=False)
+    status_code: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    category: Mapped[str] = mapped_column(String(32), default="api", index=True, nullable=False)
+    correlation_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+
+
+class ErrorEvent(Base):
+    __tablename__ = "error_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    correlation_id: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    service: Mapped[str] = mapped_column(String(60), index=True, nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), default="error", nullable=False)
+    category: Mapped[str] = mapped_column(String(60), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="open", server_default="open", index=True, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class HealthCheckRun(Base):
+    __tablename__ = "health_check_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_name: Mapped[str] = mapped_column(String(60), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    details: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)

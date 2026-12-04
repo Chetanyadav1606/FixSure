@@ -366,3 +366,106 @@ def send_booking_cancelled_email(
         text_body=f"Hi {name or 'Customer'},\n\nYour booking {booking_code} for {device_name} has been cancelled.",
         strict=False,
     )
+
+
+
+def send_suspicious_admin_login_email(
+    to_email: str,
+    event_summary: str,
+    ip_address: Optional[str],
+    user_agent: Optional[str],
+) -> bool:
+    body = f"""
+      <p style="margin:0 0 12px;font-size:15px;"><strong>FixSure Security Alert</strong></p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334E68;">
+        {html.escape(event_summary)}
+      </p>
+      <div style="padding:14px 16px;border-radius:12px;background:#F9F8F6;border:1px solid #E5E0D5;font-size:12px;color:#334E68;">
+        <strong>IP Address:</strong> {html.escape(ip_address or 'Unknown')}<br />
+        <strong>User-Agent:</strong> {html.escape((user_agent or 'Unknown')[:160])}
+      </div>
+    """
+    return send_email(
+        to_email=to_email,
+        subject="Security Alert: FixSure Control Center Sign-In Activity",
+        html_body=_wrap_html("Control Center Security Alert", event_summary, body),
+        text_body=f"FixSure Security Alert\n\n{event_summary}\nIP: {ip_address or 'Unknown'}",
+        strict=False,
+    )
+
+
+def send_enquiry_owner_notification_email(
+    to_email: str,
+    reference_code: str,
+    customer_name: str,
+    customer_email: str,
+    enquiry_type: str,
+    message: str,
+    company_name: Optional[str] = None,
+) -> bool:
+    company_row = f"<tr><td style='color:#526071;'>Company</td><td style='font-weight:700;'>{html.escape(company_name)}</td></tr>" if company_name else ""
+    body = f"""
+      <p style="margin:0 0 12px;font-size:15px;">New Customer Enquiry Received (<strong>{html.escape(reference_code)}</strong>)</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#F9F8F6;border-radius:12px;border:1px solid #E5E0D5;font-size:13px;">
+        <tr><td style="color:#526071;">Reference</td><td style="font-weight:700;">{html.escape(reference_code)}</td></tr>
+        <tr><td style="color:#526071;">Name</td><td style="font-weight:700;">{html.escape(customer_name)}</td></tr>
+        <tr><td style="color:#526071;">Email</td><td style="font-weight:700;">{html.escape(customer_email)}</td></tr>
+        <tr><td style="color:#526071;">Type</td><td style="font-weight:700;">{html.escape(enquiry_type)}</td></tr>
+        {company_row}
+      </table>
+      <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#334E68;">{html.escape(message)}</p>
+    """
+    return send_email(
+        to_email=to_email,
+        subject=f"[FixSure Enquiry {reference_code}] {enquiry_type} — {customer_name}",
+        html_body=_wrap_html("New FixSure Enquiry", f"New enquiry {reference_code} from {customer_name}", body),
+        text_body=f"New Enquiry {reference_code}\nFrom: {customer_name} ({customer_email})\nType: {enquiry_type}\n\n{message}",
+        strict=False,
+    )
+
+
+def send_enquiry_customer_ack_email(
+    to_email: str,
+    customer_name: str,
+    reference_code: str,
+    enquiry_type: str,
+) -> bool:
+    safe_name = html.escape(customer_name or "Customer")
+    body = f"""
+      <p style="margin:0 0 12px;font-size:15px;">Hi <strong>{safe_name}</strong>,</p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334E68;">
+        Thank you for contacting FixSure. Your <strong>{html.escape(enquiry_type)}</strong> enquiry has been received under reference <strong>{html.escape(reference_code)}</strong>. Our team will review it and reply to you shortly.
+      </p>
+    """
+    return send_email(
+        to_email=to_email,
+        subject=f"We received your FixSure enquiry ({reference_code})",
+        html_body=_wrap_html("Enquiry Received", f"Reference {reference_code}", body),
+        text_body=f"Hi {customer_name},\n\nThank you for contacting FixSure. Your enquiry reference is {reference_code}.\n\nFixSure — YOUR RELIABLE FIX",
+        strict=False,
+    )
+
+
+def send_enquiry_reply_email(
+    to_email: str,
+    customer_name: str,
+    reference_code: str,
+    subject: str,
+    reply_body: str,
+) -> bool:
+    safe_name = html.escape(customer_name or "Customer")
+    safe_reply = html.escape(reply_body).replace("\n", "<br />")
+    body = f"""
+      <p style="margin:0 0 12px;font-size:15px;">Hi <strong>{safe_name}</strong>,</p>
+      <p style="margin:0 0 8px;font-size:12px;color:#526071;">Regarding Enquiry Reference: <strong>{html.escape(reference_code)}</strong></p>
+      <div style="margin:12px 0;padding:16px 20px;border-radius:12px;background:#F9F8F6;border-left:4px solid #C59B43;font-size:14px;line-height:1.65;color:#0B1F3A;">
+        {safe_reply}
+      </div>
+    """
+    return send_email(
+        to_email=to_email,
+        subject=subject,
+        html_body=_wrap_html(subject, f"Reply to {reference_code}", body),
+        text_body=f"Hi {customer_name},\n\nRegarding {reference_code}:\n\n{reply_body}\n\nFixSure — YOUR RELIABLE FIX",
+        strict=True,
+    )

@@ -7,13 +7,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
-from fastapi import Cookie, Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 
 SESSION_COOKIE_NAME = "fixsure_session"
+CSRF_COOKIE_NAME = "fixsure_csrf"
 
 
 def utcnow() -> datetime:
@@ -192,8 +193,12 @@ def get_current_user(
 
 
 def require_roles(*allowed_roles: str):
+    effective_roles = set(allowed_roles)
+    if "admin" in effective_roles:
+        effective_roles.add("super_admin")
+
     def _dependency(user=Depends(get_current_user)):
-        if user.role not in allowed_roles:
+        if user.role not in effective_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to access this resource.",
@@ -201,3 +206,27 @@ def require_roles(*allowed_roles: str):
         return user
 
     return _dependency
+
+
+def require_super_admin(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    fixsure_csrf: Optional[str] = Cookie(default=None),
+    x_fixsure_csrf: Optional[str] = Header(default=None),
+    user=Depends(get_current_user),
+):
+    if user.role != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Super Admin authorization required.",
+        )
+    # Enforce CSRF check for cookie-authenticated state-changing requests
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not (
+        authorization and authorization.lower().startswith("bearer ")
+    ):
+        if not fixsure_csrf or not x_fixsure_csrf or not hmac.compare_digest(fixsure_csrf, x_fixsure_csrf):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="CSRF verification failed.",
+            )
+    return user

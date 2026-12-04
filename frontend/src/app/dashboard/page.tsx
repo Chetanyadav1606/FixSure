@@ -26,12 +26,24 @@ type DashboardTab = "bookings" | "addresses" | "devices" | "warranties" | "profi
 
 const VALID_TABS: DashboardTab[] = ["bookings", "addresses", "devices", "warranties", "profile", "support"];
 
+interface TicketMsg {
+  id: number;
+  sender_role: string;
+  body: string;
+  attachment_url?: string | null;
+  created_at: string;
+}
+
 interface SupportTicket {
   id: number;
+  ticket_code: string;
+  category: string;
   subject: string;
-  message: string;
+  description: string;
+  priority: string;
   status: string;
   created_at: string;
+  messages: TicketMsg[];
 }
 
 const EMPTY_ADDRESS_FORM = {
@@ -123,9 +135,13 @@ function DashboardContent() {
   const [deviceErr, setDeviceErr] = useState<string | null>(null);
 
   // Support state
+  const [ticketCategory, setTicketCategory] = useState("General support");
+  const [ticketPriority, setTicketPriority] = useState("normal");
+  const [ticketBookingCode, setTicketBookingCode] = useState("");
   const [subject, setSubject] = useState("");
   const [supportMsg, setSupportMsg] = useState("");
-  const [supportSent, setSupportSent] = useState(false);
+  const [supportSent, setSupportSent] = useState<string | null>(null);
+  const [ticketReplyMap, setTicketReplyMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const param = searchParams.get("tab") as DashboardTab | null;
@@ -144,7 +160,7 @@ function DashboardContent() {
     apiFetch<SavedAddress[]>("/customer/addresses").then(setAddresses).catch(() => {});
     apiFetch<CustomerDevice[]>("/customer/devices").then(setDevices).catch(() => {});
     apiFetch<WarrantyItem[]>("/customer/warranties").then(setWarranties).catch(() => {});
-    apiFetch<SupportTicket[]>("/customer/support").then(setTickets).catch(() => {});
+    apiFetch<SupportTicket[]>("/support/tickets").then(setTickets).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -361,20 +377,32 @@ function DashboardContent() {
 
   const handleSupportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSupportSent(false);
-    await apiFetch("/customer/support", {
+    setSupportSent(null);
+    const created = await apiFetch<SupportTicket>("/support/tickets", {
       method: "POST",
       body: JSON.stringify({
-        name: user.name || "Customer",
-        email: user.email,
-        phone: user.phone,
-        subject: subject || "Support Request",
-        message: supportMsg,
+        category: ticketCategory,
+        priority: ticketPriority,
+        booking_code: ticketBookingCode || null,
+        subject: subject.trim(),
+        description: supportMsg.trim(),
       }),
     });
     setSubject("");
     setSupportMsg("");
-    setSupportSent(true);
+    setTicketBookingCode("");
+    setSupportSent(`Ticket ${created.ticket_code} created. Our team will reply shortly.`);
+    loadData();
+  };
+
+  const handleCustomerTicketReply = async (ticketCode: string) => {
+    const body = (ticketReplyMap[ticketCode] || "").trim();
+    if (!body) return;
+    await apiFetch(`/support/tickets/${ticketCode}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+    setTicketReplyMap((prev) => ({ ...prev, [ticketCode]: "" }));
     loadData();
   };
 
@@ -1010,9 +1038,55 @@ function DashboardContent() {
               <LifeBuoy className="h-5 w-5 text-gold-600" />
               <h2 className="font-display text-lg font-bold text-navy-900">Open a Support Ticket</h2>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <select
+                value={ticketCategory}
+                onChange={(e) => setTicketCategory(e.target.value)}
+                className="h-10 rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                {[
+                  "General support",
+                  "Booking assistance",
+                  "Repair status",
+                  "Warranty claim",
+                  "Payment issue",
+                  "Cancellation request",
+                  "Complaint",
+                  "Technical issue",
+                  "Other",
+                ].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <select
+                value={ticketPriority}
+                onChange={(e) => setTicketPriority(e.target.value)}
+                className="h-10 rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="low">Low Priority</option>
+                <option value="normal">Normal Priority</option>
+                <option value="high">High Priority</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+            {bookings.length > 0 && (
+              <select
+                value={ticketBookingCode}
+                onChange={(e) => setTicketBookingCode(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
+              >
+                <option value="">Link a Repair Booking (Optional)</option>
+                {bookings.map((b) => (
+                  <option key={b.booking_code} value={b.booking_code}>
+                    {b.booking_code} — {b.device_model_name}
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="text"
               required
+              minLength={3}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Subject"
@@ -1021,18 +1095,17 @@ function DashboardContent() {
             <textarea
               rows={3}
               required
+              minLength={10}
               value={supportMsg}
               onChange={(e) => setSupportMsg(e.target.value)}
-              placeholder="Describe your question or warranty inquiry..."
+              placeholder="Describe your issue (at least 10 characters)..."
               className="w-full rounded-xl border border-slate-300 p-3 text-sm"
             />
             {supportSent && (
-              <p className="text-xs font-semibold text-emerald-700">
-                Support ticket submitted. Our team will reach out shortly.
-              </p>
+              <p className="text-xs font-semibold text-emerald-700">{supportSent}</p>
             )}
             <button type="submit" className="h-10 rounded-xl bg-navy-900 px-5 text-xs font-semibold text-white hover:bg-royal-700">
-              Submit Request
+              Submit Ticket
             </button>
           </form>
 
@@ -1043,14 +1116,52 @@ function DashboardContent() {
               </div>
             ) : (
               tickets.map((t) => (
-                <div key={t.id} className="rounded-2xl border border-slate-100 bg-white p-4 shadow-card">
-                  <div className="flex justify-between">
-                    <span className="text-sm font-bold text-navy-900">{t.subject}</span>
-                    <span className="rounded-full bg-ivory px-2.5 py-0.5 text-[11px] font-semibold uppercase text-gold-600">
-                      {t.status}
+                <div key={t.id} className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-gold-600">{t.ticket_code}</span>
+                      <span className="ml-2 text-xs text-slate-400">{t.category}</span>
+                      <h3 className="text-sm font-bold text-navy-900">{t.subject}</h3>
+                    </div>
+                    <span className="rounded-full bg-ivory px-2.5 py-0.5 text-[11px] font-semibold uppercase text-navy-900">
+                      {t.status.replace(/_/g, " ")}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">{t.message}</p>
+                  <div className="space-y-2 border-t border-slate-100 pt-2 text-xs">
+                    {(t.messages || []).map((m) => (
+                      <div
+                        key={m.id}
+                        className={`rounded-xl p-2.5 ${
+                          m.sender_role === "super_admin"
+                            ? "border border-gold-400/40 bg-ivory text-navy-900"
+                            : "bg-slate-50 text-slate-700"
+                        }`}
+                      >
+                        <p className="text-[10px] font-bold uppercase text-slate-500">
+                          {m.sender_role === "super_admin" ? "FixSure Support" : "You"}
+                        </p>
+                        <p className="mt-0.5">{m.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={ticketReplyMap[t.ticket_code] || ""}
+                      onChange={(e) =>
+                        setTicketReplyMap((prev) => ({ ...prev, [t.ticket_code]: e.target.value }))
+                      }
+                      placeholder="Write a reply..."
+                      className="h-9 flex-1 rounded-xl border border-slate-300 px-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCustomerTicketReply(t.ticket_code)}
+                      className="h-9 rounded-xl bg-navy-900 px-4 text-xs font-semibold text-white"
+                    >
+                      Reply
+                    </button>
+                  </div>
                 </div>
               ))
             )}

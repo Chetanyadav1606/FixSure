@@ -1,0 +1,1704 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  Briefcase,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Command,
+  Database,
+  DollarSign,
+  Download,
+  FileText,
+  Globe,
+  Inbox,
+  KeyRound,
+  LayoutDashboard,
+  LifeBuoy,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  Moon,
+  Package,
+  Radio,
+  RefreshCw,
+  Search,
+  Send,
+  Server,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+  Upload,
+  Users,
+  Wrench,
+  X,
+} from "lucide-react";
+import { apiFetch, formatINR, setStoredToken } from "@/lib/api";
+
+type SectionId =
+  | "overview"
+  | "analytics"
+  | "visitors"
+  | "live"
+  | "activity"
+  | "customers"
+  | "bookings"
+  | "tickets"
+  | "enquiries"
+  | "leads"
+  | "technicians"
+  | "catalog"
+  | "services"
+  | "warranties"
+  | "finance"
+  | "cms"
+  | "health"
+  | "errors"
+  | "security"
+  | "audit"
+  | "deployment";
+
+interface AdminUser {
+  id: number;
+  name?: string | null;
+  email?: string | null;
+  phone: string;
+  role: string;
+}
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" &&
+  window.location.hostname !== "localhost" &&
+  window.location.hostname !== "127.0.0.1"
+    ? "/api/v1"
+    : "http://127.0.0.1:8000/api/v1");
+
+const NAV_GROUPS: Array<{
+  group: string;
+  items: Array<{ id: SectionId; label: string; icon: any }>;
+}> = [
+  {
+    group: "COMMAND CENTER",
+    items: [
+      { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
+      { id: "analytics", label: "Business Analytics", icon: BarChart3 },
+      { id: "visitors", label: "Website Analytics", icon: Globe },
+      { id: "live", label: "Live Visitors", icon: Radio },
+      { id: "activity", label: "Activity Timeline", icon: Activity },
+    ],
+  },
+  {
+    group: "BUSINESS OPERATIONS",
+    items: [
+      { id: "customers", label: "Customers", icon: Users },
+      { id: "bookings", label: "Repair Bookings", icon: Calendar },
+      { id: "tickets", label: "Support Tickets", icon: LifeBuoy },
+      { id: "enquiries", label: "Customer Enquiries", icon: Inbox },
+      { id: "leads", label: "B2B Leads", icon: Briefcase },
+      { id: "technicians", label: "Technicians", icon: Package },
+      { id: "catalog", label: "Device Catalog", icon: Smartphone },
+      { id: "services", label: "Services & Pricing", icon: Wrench },
+      { id: "warranties", label: "Warranties", icon: ShieldCheck },
+      { id: "finance", label: "Finance & Revenue", icon: DollarSign },
+    ],
+  },
+  {
+    group: "WEBSITE MANAGEMENT",
+    items: [{ id: "cms", label: "CMS, FAQs & Banners", icon: FileText }],
+  },
+  {
+    group: "SYSTEM MANAGEMENT",
+    items: [
+      { id: "health", label: "System, DB & SMTP", icon: Server },
+      { id: "errors", label: "Error Logs", icon: AlertTriangle },
+      { id: "security", label: "Security & 2FA", icon: ShieldAlert },
+      { id: "audit", label: "Audit Logs", icon: Database },
+      { id: "deployment", label: "Deployment Info", icon: Command },
+    ],
+  },
+];
+
+export default function ManagementCommandCenterPage() {
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [csrfToken, setCsrfToken] = useState("");
+
+  // Theme & layout
+  const [darkMode, setDarkMode] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState("");
+  const [section, setSection] = useState<SectionId>("overview");
+  const [dateDays, setDateDays] = useState(30);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Auth form state
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [requiresTotp, setRequiresTotp] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<"none" | "forgot" | "reset">("none");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPw, setResetNewPw] = useState("");
+  const [resetTotp, setResetTotp] = useState("");
+
+  // Data state
+  const [cmdOverview, setCmdOverview] = useState<any>(null);
+  const [legacyOverview, setLegacyOverview] = useState<any>(null);
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [visitorAnalytics, setVisitorAnalytics] = useState<any>(null);
+  const [liveVisitors, setLiveVisitors] = useState<any>(null);
+  const [activityFeed, setActivityFeed] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [selectedTicket, setSelectedTicket] = useState<any>(null);
+  const [ticketReplyText, setTicketReplyText] = useState("");
+  const [ticketInternal, setTicketInternal] = useState(false);
+  const [ticketStats, setTicketStats] = useState<any>(null);
+  const [enquiries, setEnquiries] = useState<any[]>([]);
+  const [selectedEnquiry, setSelectedEnquiry] = useState<any>(null);
+  const [replySubject, setReplySubject] = useState("");
+  const [replyBody, setReplyBody] = useState("");
+  const [technicians, setTechnicians] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [brands, setBrands] = useState<any[]>([]);
+  const [models, setModels] = useState<any[]>([]);
+  const [issues, setIssues] = useState<any[]>([]);
+  const [warranties, setWarranties] = useState<any[]>([]);
+  const [finance, setFinance] = useState<any>(null);
+  const [cmsData, setCmsData] = useState<Record<string, any>>({});
+  const [faqJsonText, setFaqJsonText] = useState("[]");
+  const [announcementText, setAnnouncementText] = useState("");
+  const [announcementEnabled, setAnnouncementEnabled] = useState(false);
+  const [sysHealth, setSysHealth] = useState<any>(null);
+  const [sysPerf, setSysPerf] = useState<any>(null);
+  const [sysVercel, setSysVercel] = useState<any>(null);
+  const [errorsList, setErrorsList] = useState<any[]>([]);
+  const [securityEvents, setSecurityEvents] = useState<any>(null);
+  const [secStatus, setSecStatus] = useState<any>(null);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [audits, setAudits] = useState<any[]>([]);
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [totpVerifyCode, setTotpVerifyCode] = useState("");
+  const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[]>([]);
+
+  // Operations forms
+  const [newBrand, setNewBrand] = useState({ name: "", slug: "" });
+  const [newModel, setNewModel] = useState({ category_id: 1, brand_id: 1, name: "", slug: "", image_url: "", is_popular: true });
+  const [newIssue, setNewIssue] = useState({ name: "", slug: "", estimated_duration_mins: 45, warranty_days: 90, parts_quality: "OEM-Grade Tested" });
+  const [priceForm, setPriceForm] = useState({ device_model_id: 1, repair_issue_id: 1, mrp_inr: "5999", sale_price_inr: "4999" });
+  const [newTech, setNewTech] = useState({ name: "", phone: "", employee_code: "", city_id: 1, specialties: "Smartphones & Tablets" });
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const mgmtFetch = useCallback(
+    async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+      const headers = new Headers(options.headers || {});
+      if (csrfToken) headers.set("X-FixSure-CSRF", csrfToken);
+      return apiFetch<T>(path, { ...options, headers });
+    },
+    [csrfToken]
+  );
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [
+        cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud
+      ] = await Promise.all([
+        mgmtFetch<any>(`/management/command/overview?days=${dateDays}`),
+        mgmtFetch<any>("/management/overview"),
+        mgmtFetch<any>(`/management/analytics?days=${dateDays}`),
+        mgmtFetch<any>(`/management/visitors/analytics?days=${dateDays}`),
+        mgmtFetch<any>("/management/visitors/live"),
+        mgmtFetch<any[]>("/management/activity?limit=100"),
+        mgmtFetch<any[]>("/management/customers"),
+        mgmtFetch<any[]>("/management/bookings"),
+        mgmtFetch<any[]>("/management/tickets"),
+        mgmtFetch<any>("/management/tickets/analytics/summary"),
+        mgmtFetch<any[]>("/management/enquiries"),
+        mgmtFetch<any[]>("/management/technicians"),
+        mgmtFetch<any[]>("/management/categories"),
+        mgmtFetch<any[]>("/management/brands"),
+        mgmtFetch<any[]>("/management/models"),
+        mgmtFetch<any[]>("/management/issues"),
+        mgmtFetch<any[]>("/management/warranties"),
+        mgmtFetch<any>("/management/finance"),
+        mgmtFetch<Record<string, any>>("/management/cms"),
+        mgmtFetch<any>("/management/system/health"),
+        mgmtFetch<any>("/management/system/performance"),
+        mgmtFetch<any>("/management/system/vercel"),
+        mgmtFetch<any[]>("/management/errors"),
+        mgmtFetch<any>("/management/security/events"),
+        mgmtFetch<any>("/management/security/status"),
+        mgmtFetch<any[]>("/management/notifications"),
+        mgmtFetch<any[]>("/management/audit-logs"),
+      ]);
+      setCmdOverview(cOv);
+      setLegacyOverview(lOv);
+      setAnalytics(ana);
+      setVisitorAnalytics(vAna);
+      setLiveVisitors(liveV);
+      setActivityFeed(act);
+      setCustomers(custs);
+      setBookings(bks);
+      setTickets(tkts);
+      setTicketStats(tStats);
+      setEnquiries(enqs);
+      setTechnicians(techs);
+      setCategories(cats);
+      setBrands(brs);
+      setModels(mds);
+      setIssues(iss);
+      setWarranties(warrs);
+      setFinance(fin);
+      setCmsData(cms);
+      setFaqJsonText(JSON.stringify(cms?.faqs?.items || [], null, 2));
+      setAnnouncementText(cms?.announcement?.text || "");
+      setAnnouncementEnabled(Boolean(cms?.announcement?.enabled));
+      setSysHealth(hlt);
+      setSysPerf(prf);
+      setSysVercel(vrc);
+      setErrorsList(errs);
+      setSecurityEvents(secEv);
+      setSecStatus(secSt);
+      setNotifications(notifs);
+      setAudits(aud);
+    } catch {
+      // handled gracefully
+    }
+  }, [dateDays, mgmtFetch]);
+
+  useEffect(() => {
+    apiFetch<AdminUser>("/auth/me")
+      .then((u) => {
+        if (u.role === "super_admin") setAdminUser(u);
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  useEffect(() => {
+    if (adminUser?.role === "super_admin") loadAll();
+  }, [adminUser, loadAll]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Poll live visitors every 15s while on Live tab
+  useEffect(() => {
+    if (!adminUser || section !== "live") return;
+    const id = setInterval(() => {
+      mgmtFetch<any>("/management/visitors/live").then(setLiveVisitors).catch(() => {});
+    }, 15000);
+    return () => clearInterval(id);
+  }, [adminUser, section, mgmtFetch]);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoginNotice(null);
+    setLoginBusy(true);
+    try {
+      const res = await apiFetch<any>("/management/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+          totp_code: totpCode.trim() || null,
+          recovery_code: recoveryCode.trim() || null,
+        }),
+      });
+      if (res.requires_totp) {
+        setRequiresTotp(true);
+        setLoginBusy(false);
+        return;
+      }
+      setStoredToken(res.access_token);
+      setCsrfToken(res.csrf_token || "");
+      setAdminUser(res.user);
+      setLoginPassword("");
+      setTotpCode("");
+      setRecoveryCode("");
+      if (res.totp_setup_required) setSection("security");
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Authentication failed.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await apiFetch("/auth/logout", { method: "POST" }).catch(() => {});
+    setStoredToken(null);
+    setAdminUser(null);
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await mgmtFetch<{ id: number; url: string }>("/management/media/upload", {
+          method: "POST",
+          body: JSON.stringify({
+            filename: file.name,
+            mime_type: file.type || "image/png",
+            data_base64: String(reader.result || ""),
+          }),
+        });
+        setNewModel((prev) => ({ ...prev, image_url: res.url }));
+        showToast("Image uploaded to persistent storage.");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Upload failed.");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080F1D] text-sm text-[#94A3B8]">
+        Verifying FixSure Command Center session...
+      </div>
+    );
+  }
+
+  if (!adminUser || adminUser.role !== "super_admin") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080F1D] px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border border-[#C59B43]/30 bg-[#111D30] p-8 text-[#F1F5F9] shadow-2xl">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#C59B43]">
+                Confidential Owner Portal
+              </p>
+              <h1 className="mt-1 font-display text-2xl font-bold">FIXSURE COMMAND CENTER</h1>
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B1F3A] text-[#C59B43]">
+              <Lock className="h-5 w-5" />
+            </div>
+          </div>
+
+          {loginNotice && (
+            <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 text-xs text-emerald-200">
+              {loginNotice}
+            </div>
+          )}
+          {loginError && (
+            <div className="mt-4 rounded-xl border border-red-500/40 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-200">
+              {loginError}
+            </div>
+          )}
+
+          {recoveryMode === "none" && (
+            <form onSubmit={handleAdminLogin} className="mt-6 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#94A3B8]">Administrator Email</label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3.5 text-sm text-white focus:border-[#C59B43] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#94A3B8]">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3.5 text-sm text-white focus:border-[#C59B43] focus:outline-none"
+                />
+              </div>
+              {requiresTotp && (
+                <div className="space-y-2.5 rounded-xl border border-[#C59B43]/40 bg-[#080F1D] p-3.5">
+                  <p className="text-xs font-bold text-[#C59B43]">Two-Factor Authentication</p>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="6-digit Authenticator Code"
+                    className="h-10 w-full rounded-lg border border-white/15 bg-[#111D30] px-3 text-sm tracking-widest text-white"
+                  />
+                  <input
+                    type="text"
+                    value={recoveryCode}
+                    onChange={(e) => setRecoveryCode(e.target.value)}
+                    placeholder="Or recovery code (XXXX-XXXX)"
+                    className="h-9 w-full rounded-lg border border-white/15 bg-[#111D30] px-3 text-xs text-white"
+                  />
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={loginBusy}
+                className="h-11 w-full rounded-xl bg-[#C59B43] text-sm font-bold text-[#080F1D] hover:bg-[#d6ad56] disabled:opacity-50"
+              >
+                {loginBusy ? "Authenticating..." : requiresTotp ? "Verify & Enter Command Center" : "Sign In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecoveryMode("forgot")}
+                className="w-full text-center text-xs font-semibold text-[#94A3B8] hover:text-[#C59B43]"
+              >
+                Administrator Password Recovery
+              </button>
+            </form>
+          )}
+
+          {recoveryMode === "forgot" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLoginBusy(true);
+                try {
+                  await apiFetch("/management/password/forgot", {
+                    method: "POST",
+                    body: JSON.stringify({ email: loginEmail.trim() }),
+                  });
+                  setRecoveryMode("reset");
+                  setLoginNotice("If the administrator email matches, a recovery OTP was sent.");
+                } finally {
+                  setLoginBusy(false);
+                }
+              }}
+              className="mt-6 space-y-3"
+            >
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="Administrator email"
+                className="h-11 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3.5 text-sm text-white"
+              />
+              <div className="flex gap-2">
+                <button type="submit" className="h-10 flex-1 rounded-xl bg-[#C59B43] text-xs font-bold text-[#080F1D]">
+                  Send Recovery OTP
+                </button>
+                <button type="button" onClick={() => setRecoveryMode("none")} className="h-10 rounded-xl border border-white/15 px-4 text-xs">
+                  Back
+                </button>
+              </div>
+            </form>
+          )}
+
+          {recoveryMode === "reset" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLoginBusy(true);
+                try {
+                  await apiFetch("/management/password/reset", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      email: loginEmail.trim(),
+                      otp: resetOtp.trim(),
+                      totp_or_recovery: resetTotp.trim() || null,
+                      new_password: resetNewPw,
+                    }),
+                  });
+                  setRecoveryMode("none");
+                  setLoginNotice("Password updated. Sign in now.");
+                } catch (err) {
+                  setLoginError(err instanceof Error ? err.message : "Reset failed.");
+                } finally {
+                  setLoginBusy(false);
+                }
+              }}
+              className="mt-6 space-y-3"
+            >
+              <input type="text" required maxLength={6} value={resetOtp} onChange={(e) => setResetOtp(e.target.value)} placeholder="6-digit OTP" className="h-10 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3 text-sm text-white" />
+              <input type="text" value={resetTotp} onChange={(e) => setResetTotp(e.target.value)} placeholder="2FA or Recovery Code (if enabled)" className="h-10 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3 text-sm text-white" />
+              <input type="password" required value={resetNewPw} onChange={(e) => setResetNewPw(e.target.value)} placeholder="New strong password" className="h-10 w-full rounded-xl border border-white/15 bg-[#080F1D] px-3 text-sm text-white" />
+              <button type="submit" className="h-10 w-full rounded-xl bg-[#C59B43] text-xs font-bold text-[#080F1D]">Reset Password</button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const shellBg = darkMode ? "bg-[#080F1D] text-[#F1F5F9]" : "bg-[#F9F8F6] text-[#0B1F3A]";
+  const cardCls = darkMode
+    ? "rounded-xl border border-white/10 bg-[#111D30] p-5"
+    : "rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
+  const subText = darkMode ? "text-[#94A3B8]" : "text-slate-500";
+  const inputCls = darkMode
+    ? "h-9 rounded-lg border border-white/15 bg-[#080F1D] px-3 text-xs text-white placeholder:text-slate-500 focus:border-[#C59B43] focus:outline-none"
+    : "h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-navy-900 focus:border-[#163E7A] focus:outline-none";
+
+  const kpis = cmdOverview?.kpis || {};
+  const unreadNotifs = notifications.filter((n) => !n.is_read).length;
+
+  const allNavItems = NAV_GROUPS.flatMap((g) => g.items);
+  const activeItem = allNavItems.find((i) => i.id === section);
+
+  return (
+    <div className={`min-h-screen ${shellBg}`}>
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-[#C59B43]/50 bg-[#0B1F3A] px-4 py-2.5 text-xs font-semibold text-white shadow-2xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Command Palette (Ctrl+K) */}
+      {cmdOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 pt-24 px-4" onClick={() => setCmdOpen(false)}>
+          <div className="w-full max-w-lg rounded-2xl border border-[#C59B43]/40 bg-[#111D30] p-4 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+              <Search className="h-4 w-4 text-[#C59B43]" />
+              <input
+                autoFocus
+                type="text"
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Jump to module (e.g., Health, Finance, Tickets, Visitors)..."
+                className="w-full bg-transparent text-sm text-white outline-none"
+              />
+            </div>
+            <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+              {allNavItems
+                .filter((i) => i.label.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .map((i) => (
+                  <button
+                    key={i.id}
+                    type="button"
+                    onClick={() => {
+                      setSection(i.id);
+                      setCmdOpen(false);
+                      setCmdQuery("");
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-white/10"
+                  >
+                    <i.icon className="h-4 w-4 text-[#C59B43]" />
+                    <span>{i.label}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex min-h-screen">
+        {/* Enterprise Collapsible Sidebar */}
+        <aside
+          className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-white/10 bg-[#0B1F3A] text-white transition-all lg:static ${
+            sidebarCollapsed ? "lg:w-16" : "lg:w-64"
+          } ${mobileNavOpen ? "w-64 translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        >
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+            {!sidebarCollapsed && (
+              <div>
+                <div className="text-base font-extrabold tracking-tight">
+                  Fix<span className="text-[#C59B43]">Sure</span>
+                </div>
+                <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#C59B43]">
+                  Command Center
+                </p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              className="hidden rounded-lg p-1 text-slate-300 hover:bg-white/10 lg:block"
+              aria-label="Toggle sidebar"
+            >
+              {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={() => setMobileNavOpen(false)} className="lg:hidden">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="flex-1 space-y-5 overflow-y-auto p-2.5">
+            {NAV_GROUPS.map((grp) => (
+              <div key={grp.group}>
+                {!sidebarCollapsed && (
+                  <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-[0.18em] text-[#94A3B8]">
+                    {grp.group}
+                  </p>
+                )}
+                <div className="space-y-0.5">
+                  {grp.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = section === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={item.label}
+                        onClick={() => {
+                          setSection(item.id);
+                          setMobileNavOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                          active
+                            ? "bg-[#C59B43] font-bold text-[#080F1D]"
+                            : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t border-white/10 p-3">
+            {!sidebarCollapsed && (
+              <p className="mb-2 truncate text-[11px] text-slate-300">{adminUser.email}</p>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {!sidebarCollapsed && <span>Sign Out</span>}
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Workspace */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top Bar: Breadcrumbs, Search, Date Filter, Notifications, Theme */}
+          <header className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6 ${darkMode ? "border-white/10 bg-[#080F1D]/95" : "border-slate-200 bg-white/95"} backdrop-blur`}>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                className="rounded-lg border border-white/15 p-1.5 lg:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="text-xs">
+                <span className={subText}>FixSure Command Center / </span>
+                <span className="font-bold">{activeItem?.label}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${darkMode ? "border-white/15 bg-[#111D30] text-[#94A3B8]" : "border-slate-300 bg-slate-50 text-slate-600"}`}
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Command Palette</span>
+                <kbd className="rounded bg-black/20 px-1.5 text-[10px]">Ctrl+K</kbd>
+              </button>
+
+              <select
+                value={dateDays}
+                onChange={(e) => setDateDays(Number(e.target.value))}
+                className={inputCls}
+                aria-label="Global date range"
+              >
+                <option value={1}>Today / 24h</option>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+                <option value={365}>Last 365 days</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setSection("security")}
+                className="relative rounded-lg border border-white/15 p-2 hover:border-[#C59B43]"
+                aria-label="Notifications"
+              >
+                <Bell className="h-4 w-4 text-[#C59B43]" />
+                {unreadNotifs > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
+                    {unreadNotifs}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDarkMode((v) => !v)}
+                className="rounded-lg border border-white/15 p-2 hover:border-[#C59B43]"
+                aria-label="Toggle theme"
+              >
+                {darkMode ? <Sun className="h-4 w-4 text-[#C59B43]" /> : <Moon className="h-4 w-4 text-[#0B1F3A]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={loadAll}
+                className="rounded-lg border border-white/15 p-2 hover:border-[#C59B43]"
+                aria-label="Refresh"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 space-y-6 p-4 sm:p-6">
+            {/* EXECUTIVE OVERVIEW */}
+            {section === "overview" && (
+              <div className="space-y-6">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+                  {[
+                    { label: "Page Views", val: kpis.total_visitors ?? 0 },
+                    { label: "Unique Visitors", val: kpis.unique_visitors ?? 0, prev: kpis.prev_unique_visitors },
+                    { label: "Active Sessions (5m)", val: kpis.active_sessions ?? 0 },
+                    { label: "Total Customers", val: kpis.total_customers ?? 0 },
+                    { label: "New Registrations", val: kpis.new_customers ?? 0, prev: kpis.prev_new_customers },
+                    { label: "Verified Accounts", val: kpis.verified_customers ?? 0 },
+                    { label: "Total Bookings", val: kpis.total_bookings ?? 0, prev: kpis.prev_bookings },
+                    { label: "Today's Bookings", val: kpis.todays_bookings ?? 0 },
+                    { label: "Pending Bookings", val: kpis.pending_bookings ?? 0 },
+                    { label: "Active Repairs", val: kpis.active_repairs ?? 0 },
+                    { label: "Completed Repairs", val: kpis.completed_repairs ?? 0 },
+                    { label: "Cancelled Bookings", val: kpis.cancelled_bookings ?? 0 },
+                    { label: "Open Tickets", val: kpis.open_support_tickets ?? 0 },
+                    { label: "Urgent Tickets", val: kpis.urgent_support_tickets ?? 0 },
+                    { label: "Unread Enquiries", val: kpis.unread_enquiries ?? 0 },
+                    { label: "Active Corp. Leads", val: kpis.active_corporate_leads ?? 0 },
+                    { label: "Recorded Revenue", val: formatINR(kpis.recorded_revenue_inr ?? 0) },
+                    { label: "Outstanding", val: formatINR(kpis.outstanding_payments_inr ?? 0) },
+                    { label: "Conversion Rate", val: `${kpis.conversion_rate_pct ?? 0}%` },
+                    { label: "Avg Booking Value", val: formatINR(kpis.avg_booking_value_inr ?? 0) },
+                  ].map((k) => (
+                    <div key={k.label} className={cardCls}>
+                      <p className={`text-[11px] font-medium ${subText}`}>{k.label}</p>
+                      <p className="mt-1 font-display text-xl font-bold">{k.val}</p>
+                      {typeof k.prev === "number" && (
+                        <p className={`mt-1 text-[10px] ${subText}`}>Prev period: {k.prev}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className={cardCls}>
+                    <h2 className="font-display text-sm font-bold">Conversion Funnel ({dateDays}d)</h2>
+                    <div className="mt-4 space-y-3">
+                      {(cmdOverview?.funnel || []).map((step: any) => {
+                        const maxVal = Math.max(1, ...(cmdOverview?.funnel || []).map((s: any) => s.count));
+                        const pct = Math.round((step.count / maxVal) * 100);
+                        return (
+                          <div key={step.stage} className="space-y-1 text-xs">
+                            <div className="flex justify-between">
+                              <span>{step.stage}</span>
+                              <span className="font-bold text-[#C59B43]">{step.count}</span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                              <div className="h-full bg-[#C59B43]" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className={cardCls}>
+                    <h2 className="font-display text-sm font-bold">Booking Status &amp; Popular Devices</h2>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 text-xs">
+                      <div className="space-y-2">
+                        <p className={`font-bold uppercase ${subText}`}>Statuses</p>
+                        {(cmdOverview?.booking_status_distribution || []).map((s: any) => (
+                          <div key={s.status} className="flex justify-between border-b border-white/10 pb-1">
+                            <span className="capitalize">{s.status.replace(/_/g, " ")}</span>
+                            <span className="font-bold">{s.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="space-y-2">
+                        <p className={`font-bold uppercase ${subText}`}>Top Devices</p>
+                        {(legacyOverview?.popular_devices || []).map((d: any) => (
+                          <div key={d.name} className="flex justify-between border-b border-white/10 pb-1">
+                            <span className="truncate">{d.name}</span>
+                            <span className="font-bold">{d.bookings}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* BUSINESS ANALYTICS */}
+            {section === "analytics" && analytics && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                  <h2 className="font-display text-lg font-bold">Daily Booking &amp; Revenue Trends ({dateDays}d)</h2>
+                  <a href={`${API_BASE}/management/analytics/export`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </a>
+                </div>
+                <div className={cardCls}>
+                  <div className="space-y-2 text-xs">
+                    {(analytics.daily_series || []).length === 0 ? (
+                      <p className={subText}>No booking activity in this period.</p>
+                    ) : (
+                      analytics.daily_series.map((d: any) => (
+                        <div key={d.date} className="grid grid-cols-4 border-b border-white/10 py-2">
+                          <span className="font-mono">{d.date}</span>
+                          <span>{d.bookings} bookings</span>
+                          <span>{d.completed} completed</span>
+                          <span className="text-right font-bold text-[#C59B43]">{formatINR(d.collected_inr)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* WEBSITE ANALYTICS */}
+            {section === "visitors" && visitorAnalytics && (
+              <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Total Sessions</p><p className="mt-1 text-2xl font-bold">{visitorAnalytics.total_sessions}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Page Views</p><p className="mt-1 text-2xl font-bold">{visitorAnalytics.page_views}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Avg Session Duration</p><p className="mt-1 text-2xl font-bold">{visitorAnalytics.avg_session_duration_sec}s</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Unique Visitors</p><p className="mt-1 text-2xl font-bold">{visitorAnalytics.unique_visitors}</p></div>
+                </div>
+                <div className="grid gap-4 md:grid-cols-3 text-xs">
+                  {[
+                    { title: "Most Visited Pages", rows: visitorAnalytics.top_pages },
+                    { title: "Traffic Sources / Referrers", rows: visitorAnalytics.referrers },
+                    { title: "Devices & Browsers", rows: [...(visitorAnalytics.devices || []), ...(visitorAnalytics.browsers || [])] },
+                  ].map((blk) => (
+                    <div key={blk.title} className={cardCls}>
+                      <h3 className="mb-3 font-bold text-[#C59B43]">{blk.title}</h3>
+                      <div className="space-y-1.5">
+                        {(blk.rows || []).map((r: any, idx: number) => (
+                          <div key={idx} className="flex justify-between border-b border-white/10 pb-1">
+                            <span className="truncate">{r.name}</span>
+                            <span className="font-bold">{r.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* LIVE VISITORS */}
+            {section === "live" && liveVisitors && (
+              <div className={cardCls}>
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400" />
+                    <h2 className="font-display text-base font-bold">
+                      Active Sessions (Last {liveVisitors.window_minutes} mins): {liveVisitors.active_count}
+                    </h2>
+                  </div>
+                  <span className={`text-xs ${subText}`}>
+                    Updated: {new Date(liveVisitors.refreshed_at).toLocaleTimeString()}
+                  </span>
+                </div>
+                <div className="mt-4 space-y-2 text-xs">
+                  {(liveVisitors.sessions || []).length === 0 ? (
+                    <p className={subText}>No active visitor sessions in the last 5 minutes.</p>
+                  ) : (
+                    liveVisitors.sessions.map((s: any) => (
+                      <div key={s.session_id} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2">
+                        <span className="font-mono text-[#C59B43]">{s.session_id}</span>
+                        <span>{s.current_page}</span>
+                        <span className={subText}>{s.device_type} · {s.referrer} · {s.authenticated ? "Signed In" : "Guest"}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ACTIVITY TIMELINE */}
+            {section === "activity" && (
+              <div className={cardCls}>
+                <h2 className="font-display text-base font-bold">Live Business Activity Timeline</h2>
+                <div className="mt-4 space-y-2 text-xs">
+                  {activityFeed.length === 0 ? (
+                    <p className={subText}>No recorded business activity events yet.</p>
+                  ) : (
+                    activityFeed.map((ev) => (
+                      <div key={ev.id} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2">
+                        <div>
+                          <span className="rounded bg-[#C59B43]/20 px-2 py-0.5 font-mono text-[10px] font-bold text-[#C59B43]">{ev.event_type}</span>
+                          <span className="ml-2 font-semibold">{ev.actor_label}</span>
+                          <span className={`ml-2 ${subText}`}>{ev.entity_type} #{ev.entity_ref}</span>
+                        </div>
+                        <span className={subText}>{new Date(ev.created_at).toLocaleString()}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* CUSTOMERS CRM */}
+            {section === "customers" && (
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="space-y-3 lg:col-span-7">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Search customers..."
+                      className={`${inputCls} flex-1`}
+                    />
+                    <a href={`${API_BASE}/management/customers/export`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-[#C59B43] px-3 py-2 text-xs font-bold text-[#080F1D]">
+                      <Download className="h-3.5 w-3.5" /> CSV
+                    </a>
+                  </div>
+                  <div className="space-y-2">
+                    {customers
+                      .filter((c) => !customerSearch.trim() || JSON.stringify(c).toLowerCase().includes(customerSearch.toLowerCase()))
+                      .map((c) => (
+                        <div key={c.id} className={`${cardCls} flex flex-wrap items-center justify-between gap-2`}>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const det = await mgmtFetch<any>(`/management/customers/${c.id}/detail`);
+                              setSelectedCustomer(det);
+                            }}
+                            className="text-left"
+                          >
+                            <p className="text-sm font-bold hover:text-[#C59B43]">{c.name || "Unnamed"} · {c.email || "No email"}</p>
+                            <p className={`text-xs ${subText}`}>{c.phone} · Bookings: {c.bookings_count} · Verified: {c.email_verified ? "Yes" : "No"}</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await mgmtFetch(`/management/customers/${c.id}/status`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ is_active: !c.is_active }),
+                              });
+                              loadAll();
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold ${c.is_active ? "bg-red-500/20 text-red-300" : "bg-emerald-500/20 text-emerald-300"}`}
+                          >
+                            {c.is_active ? "Suspend" : "Reactivate"}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+                <div className="lg:col-span-5">
+                  {selectedCustomer ? (
+                    <div className={cardCls}>
+                      <h3 className="font-display text-base font-bold text-[#C59B43]">{selectedCustomer.profile.name}</h3>
+                      <p className={`text-xs ${subText}`}>{selectedCustomer.profile.email} · {selectedCustomer.profile.phone}</p>
+                      <p className="mt-2 text-sm font-bold">Lifetime Value: {formatINR(selectedCustomer.profile.lifetime_value_inr)}</p>
+                      <div className="mt-4 space-y-2 text-xs">
+                        <p className="font-bold">Bookings ({selectedCustomer.bookings.length})</p>
+                        {selectedCustomer.bookings.map((b: any) => (
+                          <div key={b.booking_code} className="flex justify-between border-b border-white/10 pb-1">
+                            <span>{b.booking_code} · {b.device_model_name}</span>
+                            <span>{formatINR(b.total_inr)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={`${cardCls} text-center text-xs ${subText}`}>Select a customer to view full intelligence profile.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* SUPPORT TICKETS HELPDESK */}
+            {section === "tickets" && (
+              <div className="space-y-4">
+                {ticketStats && (
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <div className={cardCls}><p className={`text-xs ${subText}`}>Total Tickets</p><p className="text-xl font-bold">{ticketStats.total_tickets}</p></div>
+                    <div className={cardCls}><p className={`text-xs ${subText}`}>Open Tickets</p><p className="text-xl font-bold">{ticketStats.open_tickets}</p></div>
+                    <div className={cardCls}><p className={`text-xs ${subText}`}>Avg First Response</p><p className="text-xl font-bold">{ticketStats.avg_first_response_mins}m</p></div>
+                    <div className={cardCls}><p className={`text-xs ${subText}`}>Avg Resolution</p><p className="text-xl font-bold">{ticketStats.avg_resolution_mins}m</p></div>
+                  </div>
+                )}
+                <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="space-y-2 lg:col-span-5">
+                    {tickets.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTicket(t)}
+                        className={`${cardCls} w-full text-left ${selectedTicket?.id === t.id ? "border-[#C59B43]" : ""}`}
+                      >
+                        <div className="flex justify-between text-xs">
+                          <span className="font-mono font-bold text-[#C59B43]">{t.ticket_code}</span>
+                          <span className="uppercase">{t.priority} · {t.status}</span>
+                        </div>
+                        <p className="mt-1 text-sm font-bold">{t.subject}</p>
+                        <p className={`text-xs ${subText}`}>{t.customer_name} · {t.category}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lg:col-span-7">
+                    {selectedTicket ? (
+                      <div className={`${cardCls} space-y-4`}>
+                        <div className="flex flex-wrap justify-between gap-2 border-b border-white/10 pb-3">
+                          <div>
+                            <span className="font-mono text-xs text-[#C59B43]">{selectedTicket.ticket_code}</span>
+                            <h3 className="font-display text-lg font-bold">{selectedTicket.subject}</h3>
+                          </div>
+                          <select
+                            value={selectedTicket.status}
+                            onChange={async (e) => {
+                              await mgmtFetch(`/management/tickets/${selectedTicket.ticket_code}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ status: e.target.value }),
+                              });
+                              showToast("Ticket status updated.");
+                              loadAll();
+                            }}
+                            className={inputCls}
+                          >
+                            {["new", "open", "in_progress", "awaiting_customer", "resolved", "closed"].map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="max-h-64 space-y-2 overflow-y-auto text-xs">
+                          {(selectedTicket.messages || []).map((m: any) => (
+                            <div key={m.id} className={`rounded-lg p-3 ${m.is_internal_note ? "border border-amber-500/40 bg-amber-950/30" : "bg-white/5"}`}>
+                              <p className="font-bold text-[#C59B43]">
+                                {m.is_internal_note ? "INTERNAL NOTE" : m.sender_role} · {new Date(m.created_at).toLocaleString()}
+                              </p>
+                              <p className="mt-1">{m.body}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            await mgmtFetch(`/management/tickets/${selectedTicket.ticket_code}/reply`, {
+                              method: "POST",
+                              body: JSON.stringify({ body: ticketReplyText, is_internal_note: ticketInternal }),
+                            });
+                            setTicketReplyText("");
+                            showToast(ticketInternal ? "Internal note saved." : "Reply sent to customer.");
+                            loadAll();
+                          }}
+                          className="space-y-2"
+                        >
+                          <textarea
+                            rows={3}
+                            required
+                            value={ticketReplyText}
+                            onChange={(e) => setTicketReplyText(e.target.value)}
+                            placeholder="Write reply or internal note..."
+                            className="w-full rounded-lg border border-white/15 bg-[#080F1D] p-3 text-xs text-white"
+                          />
+                          <div className="flex items-center justify-between">
+                            <label className="flex items-center gap-2 text-xs">
+                              <input type="checkbox" checked={ticketInternal} onChange={(e) => setTicketInternal(e.target.checked)} />
+                              <span>Internal Admin Note (hidden from customer)</span>
+                            </label>
+                            <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">
+                              {ticketInternal ? "Save Note" : "Send Reply"}
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    ) : (
+                      <div className={`${cardCls} text-center text-xs ${subText}`}>Select a support ticket to view conversation.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ENQUIRIES & B2B LEADS */}
+            {(section === "enquiries" || section === "leads") && (
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="space-y-2 lg:col-span-5">
+                  {enquiries
+                    .filter((e) => (section === "leads" ? e.is_corporate : true))
+                    .map((enq) => (
+                      <button
+                        key={enq.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedEnquiry(enq);
+                          setReplySubject(`Re: FixSure Enquiry ${enq.reference_code}`);
+                          if (!enq.is_read) {
+                            mgmtFetch(`/management/enquiries/${enq.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify({ is_read: true }),
+                            }).then(loadAll);
+                          }
+                        }}
+                        className={`${cardCls} w-full text-left ${selectedEnquiry?.id === enq.id ? "border-[#C59B43]" : ""}`}
+                      >
+                        <div className="flex justify-between text-xs">
+                          <span className="font-mono font-bold text-[#C59B43]">{enq.reference_code}</span>
+                          <span>{section === "leads" ? enq.lead_stage : enq.status}</span>
+                        </div>
+                        <p className="mt-1 text-sm font-bold">{enq.company_name || enq.name}</p>
+                        <p className={`text-xs ${subText}`}>{enq.enquiry_type} · {enq.email}</p>
+                      </button>
+                    ))}
+                </div>
+                <div className="lg:col-span-7">
+                  {selectedEnquiry ? (
+                    <div className={`${cardCls} space-y-4`}>
+                      <div className="flex justify-between">
+                        <div>
+                          <span className="font-mono text-xs text-[#C59B43]">{selectedEnquiry.reference_code}</span>
+                          <h3 className="font-display text-lg font-bold">{selectedEnquiry.name}</h3>
+                          <p className={`text-xs ${subText}`}>{selectedEnquiry.email} {selectedEnquiry.phone || ""}</p>
+                        </div>
+                        <select
+                          value={section === "leads" ? selectedEnquiry.lead_stage : selectedEnquiry.status}
+                          onChange={async (e) => {
+                            await mgmtFetch(`/management/enquiries/${selectedEnquiry.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify(section === "leads" ? { lead_stage: e.target.value } : { status: e.target.value }),
+                            });
+                            showToast("Updated.");
+                            loadAll();
+                          }}
+                          className={inputCls}
+                        >
+                          {(section === "leads"
+                            ? ["new_lead", "contacted", "requirements_collected", "quotation_sent", "negotiation", "converted", "closed"]
+                            : ["new", "in_progress", "replied", "resolved", "archived"]
+                          ).map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <p className="rounded-lg bg-white/5 p-3 text-xs">{selectedEnquiry.message}</p>
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          await mgmtFetch(`/management/enquiries/${selectedEnquiry.id}/reply`, {
+                            method: "POST",
+                            body: JSON.stringify({ subject: replySubject, body: replyBody }),
+                          });
+                          setReplyBody("");
+                          showToast("Reply sent via Gmail SMTP.");
+                          loadAll();
+                        }}
+                        className="space-y-2"
+                      >
+                        <input type="text" required value={replySubject} onChange={(e) => setReplySubject(e.target.value)} className={`${inputCls} w-full`} />
+                        <textarea rows={3} required value={replyBody} onChange={(e) => setReplyBody(e.target.value)} placeholder="Reply..." className="w-full rounded-lg border border-white/15 bg-[#080F1D] p-3 text-xs text-white" />
+                        <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">
+                          <Send className="h-3.5 w-3.5" /> Send Reply
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <div className={`${cardCls} text-center text-xs ${subText}`}>Select an enquiry to view and reply.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* BOOKINGS */}
+            {section === "bookings" && (
+              <div className="space-y-4">
+                <input
+                  type="text"
+                  value={bookingSearch}
+                  onChange={(e) => setBookingSearch(e.target.value)}
+                  placeholder="Search booking code, customer, phone..."
+                  className={`${inputCls} w-full max-w-md`}
+                />
+                <div className="space-y-2">
+                  {bookings
+                    .filter((b) => !bookingSearch.trim() || JSON.stringify(b).toLowerCase().includes(bookingSearch.toLowerCase()))
+                    .map((b) => (
+                      <div key={b.id} className={`${cardCls} flex flex-wrap items-center justify-between gap-3`}>
+                        <div>
+                          <span className="font-mono text-sm font-bold text-[#C59B43]">{b.booking_code}</span>
+                          <span className="ml-2 text-xs font-semibold">{b.device_model_name} · {b.customer_name}</span>
+                          <p className={`text-xs ${subText}`}>{b.repair_date} · {b.repair_time_label} · {formatINR(b.total_inr)} ({b.payment_status})</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            value={b.status}
+                            onChange={async (e) => {
+                              await mgmtFetch(`/management/bookings/${b.booking_code}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ status: e.target.value }),
+                              });
+                              showToast("Booking updated.");
+                              loadAll();
+                            }}
+                            className={inputCls}
+                          >
+                            {["pending", "confirmed", "assigned", "on_the_way", "in_progress", "completed", "cancelled", "rescheduled"].map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                          <a href={`${API_BASE}/management/bookings/${b.booking_code}/invoice`} target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold hover:border-[#C59B43]">
+                            Invoice
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* DEVICE CATALOG */}
+            {section === "catalog" && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/brands", {
+                      method: "POST",
+                      body: JSON.stringify({ ...newBrand, logo_key: newBrand.slug }),
+                    });
+                    setNewBrand({ name: "", slug: "" });
+                    showToast("Brand created.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Add Brand</h3>
+                  <input type="text" required value={newBrand.name} onChange={(e) => setNewBrand({ name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-") })} placeholder="Brand Name" className={`${inputCls} w-full`} />
+                  <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Create Brand</button>
+                </form>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/models", { method: "POST", body: JSON.stringify(newModel) });
+                    setNewModel({ ...newModel, name: "", slug: "", image_url: "" });
+                    showToast("Device model published.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Publish Device Model ({models.length} total)</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={newModel.category_id} onChange={(e) => setNewModel({ ...newModel, category_id: Number(e.target.value) })} className={inputCls}>
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <select value={newModel.brand_id} onChange={(e) => setNewModel({ ...newModel, brand_id: Number(e.target.value) })} className={inputCls}>
+                      {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                  </div>
+                  <input type="text" required value={newModel.name} onChange={(e) => setNewModel({ ...newModel, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-") })} placeholder="Model Name" className={`${inputCls} w-full`} />
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-xs">
+                    <Upload className="h-3.5 w-3.5 text-[#C59B43]" />
+                    <span>Upload Device Image</span>
+                    <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                  </label>
+                  <button type="submit" className="ml-2 rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Publish Model</button>
+                </form>
+              </div>
+            )}
+
+            {/* SERVICES & PRICING */}
+            {section === "services" && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/issues", { method: "POST", body: JSON.stringify(newIssue) });
+                    setNewIssue({ ...newIssue, name: "", slug: "" });
+                    showToast("Repair service added.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Add Repair Service</h3>
+                  <input type="text" required value={newIssue.name} onChange={(e) => setNewIssue({ ...newIssue, name: e.target.value, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-") })} placeholder="Service Name" className={`${inputCls} w-full`} />
+                  <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Create Service</button>
+                </form>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/prices", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        device_model_id: Number(priceForm.device_model_id),
+                        repair_issue_id: Number(priceForm.repair_issue_id),
+                        mrp_inr: Number(priceForm.mrp_inr),
+                        sale_price_inr: Number(priceForm.sale_price_inr),
+                      }),
+                    });
+                    showToast("Price published.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Set Device-Specific Price</h3>
+                  <select value={priceForm.device_model_id} onChange={(e) => setPriceForm({ ...priceForm, device_model_id: Number(e.target.value) })} className={`${inputCls} w-full`}>
+                    {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                  <select value={priceForm.repair_issue_id} onChange={(e) => setPriceForm({ ...priceForm, repair_issue_id: Number(e.target.value) })} className={`${inputCls} w-full`}>
+                    {issues.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="number" value={priceForm.mrp_inr} onChange={(e) => setPriceForm({ ...priceForm, mrp_inr: e.target.value })} placeholder="MRP INR" className={inputCls} />
+                    <input type="number" value={priceForm.sale_price_inr} onChange={(e) => setPriceForm({ ...priceForm, sale_price_inr: e.target.value })} placeholder="Sale INR" className={inputCls} />
+                  </div>
+                  <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Publish Price</button>
+                </form>
+              </div>
+            )}
+
+            {/* TECHNICIANS */}
+            {section === "technicians" && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/technicians", { method: "POST", body: JSON.stringify(newTech) });
+                    setNewTech({ ...newTech, name: "", phone: "", employee_code: "" });
+                    showToast("Technician added.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Add Technician</h3>
+                  <input type="text" required value={newTech.name} onChange={(e) => setNewTech({ ...newTech, name: e.target.value })} placeholder="Name" className={`${inputCls} w-full`} />
+                  <input type="tel" required value={newTech.phone} onChange={(e) => setNewTech({ ...newTech, phone: e.target.value })} placeholder="Mobile" className={`${inputCls} w-full`} />
+                  <input type="text" required value={newTech.employee_code} onChange={(e) => setNewTech({ ...newTech, employee_code: e.target.value })} placeholder="Employee Code" className={`${inputCls} w-full`} />
+                  <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Add Technician</button>
+                </form>
+                <div className="space-y-2">
+                  {technicians.map((t) => (
+                    <div key={t.id} className={cardCls}>
+                      <p className="text-sm font-bold">{t.name} ({t.employee_code})</p>
+                      <p className={`text-xs ${subText}`}>{t.city_name} · {t.specialties} · Jobs: {t.completed_jobs_count}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* WARRANTIES */}
+            {section === "warranties" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {warranties.map((w, i) => (
+                  <div key={i} className={cardCls}>
+                    <div className="flex justify-between text-xs">
+                      <span className="font-mono font-bold text-[#C59B43]">{w.booking_code}</span>
+                      <span>{w.is_active ? "Active" : "Expired"}</span>
+                    </div>
+                    <p className="mt-1 font-bold">{w.device_model_name} — {w.issue_name}</p>
+                    <p className={`text-xs ${subText}`}>{w.customer_name} · Expires {w.expires_on}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* FINANCE */}
+            {section === "finance" && finance && (
+              <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Estimated Value</p><p className="mt-1 text-xl font-bold">{formatINR(finance.estimated_booking_value_inr)}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Collected Revenue</p><p className="mt-1 text-xl font-bold text-emerald-400">{formatINR(finance.collected_revenue_inr)}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Outstanding</p><p className="mt-1 text-xl font-bold text-amber-400">{formatINR(finance.outstanding_payments_inr)}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Discounts</p><p className="mt-1 text-xl font-bold">{formatINR(finance.total_discounts_inr)}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Refunds</p><p className="mt-1 text-xl font-bold text-red-400">{formatINR(finance.total_refunds_inr)}</p></div>
+                </div>
+                <div className={cardCls}>
+                  <h3 className="mb-3 font-display text-sm font-bold">Revenue by Device Category</h3>
+                  <div className="space-y-2 text-xs">
+                    {(finance.revenue_by_category || []).map((c: any) => (
+                      <div key={c.category} className="flex justify-between border-b border-white/10 pb-1">
+                        <span>{c.category}</span>
+                        <span className="font-bold text-[#C59B43]">{formatINR(c.amount_inr)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CMS */}
+            {section === "cms" && (
+              <div className="space-y-6">
+                <div className={`${cardCls} space-y-3`}>
+                  <h3 className="font-display text-sm font-bold">Announcement Banner</h3>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={announcementEnabled} onChange={(e) => setAnnouncementEnabled(e.target.checked)} /> Enabled</label>
+                    <input type="text" value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className={`${inputCls} flex-1`} />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await mgmtFetch("/management/cms", {
+                          method: "PUT",
+                          body: JSON.stringify({ key: "announcement", value_json: { enabled: announcementEnabled, text: announcementText } }),
+                        });
+                        showToast("Announcement published.");
+                      }}
+                      className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                    >
+                      Publish
+                    </button>
+                  </div>
+                </div>
+                <div className={`${cardCls} space-y-3`}>
+                  <h3 className="font-display text-sm font-bold">Homepage FAQs (JSON)</h3>
+                  <textarea rows={8} value={faqJsonText} onChange={(e) => setFaqJsonText(e.target.value)} className="w-full rounded-lg border border-white/15 bg-[#080F1D] p-3 font-mono text-xs text-white" />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const items = JSON.parse(faqJsonText);
+                      await mgmtFetch("/management/cms", {
+                        method: "PUT",
+                        body: JSON.stringify({ key: "faqs", value_json: { items } }),
+                      });
+                      showToast("FAQs published.");
+                    }}
+                    className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    Publish FAQs
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* SYSTEM HEALTH, DB & SMTP */}
+            {section === "health" && sysHealth && (
+              <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Measured Uptime</p><p className="mt-1 text-2xl font-bold text-emerald-400">{sysHealth.measured_uptime_pct}%</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>DB Query Latency</p><p className="mt-1 text-2xl font-bold">{sysHealth.database.query_latency_ms} ms</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>API P95 Latency (24h)</p><p className="mt-1 text-2xl font-bold">{sysPerf?.p95_latency_ms ?? 0} ms</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>HTTP 5xx Error Rate</p><p className="mt-1 text-2xl font-bold">{sysPerf?.error_rate_pct ?? 0}%</p></div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {(sysHealth.services || []).map((svc: any) => (
+                    <div key={svc.name} className={cardCls}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold">{svc.name}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                          svc.status === "operational" ? "bg-emerald-500/20 text-emerald-300" :
+                          svc.status === "degraded" ? "bg-amber-500/20 text-amber-300" :
+                          "bg-red-500/20 text-red-300"
+                        }`}>
+                          {svc.status}
+                        </span>
+                      </div>
+                      <p className={`mt-2 text-xs ${subText}`}>
+                        {svc.latency_ms !== null && svc.latency_ms !== undefined ? `Latency: ${svc.latency_ms} ms` : ""} {svc.details || ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className={`${cardCls} flex flex-wrap items-center justify-between gap-3`}>
+                  <div className="text-xs">
+                    <p className="font-bold">Database &amp; SMTP Diagnostics</p>
+                    <p className={subText}>Alembic Revision: {sysHealth.database.alembic_revision} · Requests (24h): {sysPerf?.requests_24h ?? 0}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await mgmtFetch<{ recipient: string }>("/management/system/test-email", { method: "POST" });
+                      showToast(`SMTP test accepted for ${res.recipient}`);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    <Mail className="h-3.5 w-3.5" /> Send Admin Test Email
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ERROR MONITORING */}
+            {section === "errors" && (
+              <div className={cardCls}>
+                <h2 className="mb-3 font-display text-base font-bold">Application Error Events</h2>
+                <div className="space-y-2 text-xs">
+                  {errorsList.length === 0 ? (
+                    <p className={subText}>No unhandled application errors recorded.</p>
+                  ) : (
+                    errorsList.map((er) => (
+                      <div key={er.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 py-2">
+                        <div>
+                          <span className="font-mono text-[#C59B43]">{er.correlation_id}</span>
+                          <span className="ml-2 font-bold">{er.category}</span>
+                          <p className={subText}>{er.summary}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await mgmtFetch(`/management/errors/${er.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify({ status: er.status === "resolved" ? "open" : "resolved" }),
+                            });
+                            loadAll();
+                          }}
+                          className="rounded border border-white/15 px-2.5 py-1 font-semibold"
+                        >
+                          {er.status === "resolved" ? "Resolved" : "Mark Resolved"}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* SECURITY & 2FA */}
+            {section === "security" && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className={`${cardCls} space-y-4`}>
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold">Notifications ({unreadNotifs} unread)</h2>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await mgmtFetch("/management/notifications/read-all", { method: "POST" });
+                        loadAll();
+                      }}
+                      className="text-xs font-semibold text-[#C59B43]"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  <div className="max-h-72 space-y-2 overflow-y-auto text-xs">
+                    {notifications.map((n) => (
+                      <div key={n.id} className={`rounded-lg border p-3 ${n.is_read ? "border-white/5 opacity-60" : "border-[#C59B43]/50 bg-[#080F1D]"}`}>
+                        <p className="font-bold">{n.title}</p>
+                        <p className={subText}>{n.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={`${cardCls} space-y-4`}>
+                  <h2 className="font-display text-sm font-bold">
+                    Security Operations · 2FA: {secStatus?.totp_enabled ? "Enabled" : "Not Enabled"}
+                  </h2>
+                  <p className={`text-xs ${subText}`}>
+                    Rate Limits (429): {securityEvents?.rate_limit_events ?? 0} · Unauthorized (401/403): {securityEvents?.unauthorized_attempts ?? 0}
+                  </p>
+                  {!totpSetup ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await mgmtFetch<{ secret: string; otpauth_uri: string }>("/management/totp/setup", { method: "POST" });
+                        setTotpSetup(res);
+                      }}
+                      className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                    >
+                      {secStatus?.totp_enabled ? "Rotate TOTP Secret" : "Setup Authenticator App (TOTP)"}
+                    </button>
+                  ) : (
+                    <div className="space-y-2 rounded-lg bg-[#080F1D] p-3 text-xs">
+                      <p className="font-mono font-bold text-[#C59B43]">{totpSetup.secret}</p>
+                      <div className="flex gap-2">
+                        <input type="text" maxLength={6} value={totpVerifyCode} onChange={(e) => setTotpVerifyCode(e.target.value)} placeholder="6-digit code" className={`${inputCls} flex-1`} />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await mgmtFetch<{ recovery_codes: string[] }>("/management/totp/enable", {
+                              method: "POST",
+                              body: JSON.stringify({ code: totpVerifyCode }),
+                            });
+                            setNewRecoveryCodes(res.recovery_codes);
+                            setTotpSetup(null);
+                            loadAll();
+                          }}
+                          className="rounded-lg bg-[#C59B43] px-3 font-bold text-[#080F1D]"
+                        >
+                          Enable
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {newRecoveryCodes.length > 0 && (
+                    <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 p-3 text-xs font-mono">
+                      {newRecoveryCodes.join(" · ")}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await mgmtFetch("/management/sessions/revoke-all", { method: "POST" });
+                      handleLogout();
+                    }}
+                    className="rounded-lg border border-red-500/40 px-4 py-2 text-xs font-bold text-red-300"
+                  >
+                    Revoke All Admin Sessions
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* AUDIT LOGS */}
+            {section === "audit" && (
+              <div className={cardCls}>
+                <h2 className="mb-3 font-display text-base font-bold">Immutable Administrator Audit Logs</h2>
+                <div className="space-y-2 text-xs">
+                  {audits.map((a) => (
+                    <div key={a.id} className="flex justify-between border-b border-white/10 py-2">
+                      <span><strong className="text-[#C59B43]">{a.action}</strong> · {a.entity_type} #{a.entity_id}</span>
+                      <span className={subText}>{new Date(a.created_at).toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* DEPLOYMENT INFO */}
+            {section === "deployment" && sysVercel && (
+              <div className={cardCls}>
+                <h2 className="mb-3 font-display text-base font-bold">Deployment &amp; Runtime Information</h2>
+                <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                  <div><span className={subText}>Platform:</span> <strong>{sysVercel.platform}</strong></div>
+                  <div><span className={subText}>Environment:</span> <strong>{sysVercel.environment}</strong></div>
+                  <div><span className={subText}>Deployment URL:</span> <strong>{sysVercel.deployment_url}</strong></div>
+                  <div><span className={subText}>Git Commit:</span> <strong className="font-mono">{sysVercel.git_commit_sha}</strong></div>
+                  <div><span className={subText}>Region:</span> <strong>{sysVercel.region}</strong></div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}

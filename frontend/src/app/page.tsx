@@ -24,6 +24,10 @@ const CraftsmanshipSection = dynamic(
   () => import("@/components/home/CraftsmanshipSection").then((m) => m.CraftsmanshipSection),
   { ssr: false }
 );
+const FaqContactSection = dynamic(
+  () => import("@/components/home/FaqContactSection").then((m) => m.FaqContactSection),
+  { ssr: false }
+);
 
 export default function HomePage() {
   const { siteConfig } = useFixSure();
@@ -77,6 +81,9 @@ export default function HomePage() {
           </div>
         </section>
       )}
+
+      {/* 8. FAQ & Get in Touch */}
+      <FaqContactSection />
     </div>
   );
 }
