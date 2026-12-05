@@ -14,26 +14,38 @@ router = APIRouter(prefix="/catalog", tags=["Catalog"])
 @router.get("/categories", response_model=list[CategoryOut])
 def list_categories(db: Session = Depends(get_db)):
     return db.scalars(
-        select(DeviceCategory).where(DeviceCategory.is_active.is_(True)).order_by(DeviceCategory.sort_order)
+        select(DeviceCategory)
+        .where(DeviceCategory.is_active.is_(True), DeviceCategory.is_archived.is_(False))
+        .order_by(DeviceCategory.sort_order)
     ).all()
 
 
 @router.get("/brands", response_model=list[BrandOut])
 def list_brands(category_slug: Optional[str] = None, db: Session = Depends(get_db)):
     if not category_slug:
-        return db.scalars(select(Brand).where(Brand.is_active.is_(True)).order_by(Brand.sort_order)).all()
+        return db.scalars(
+            select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)
+        ).all()
 
     stmt = (
         select(Brand)
         .join(DeviceModel, DeviceModel.brand_id == Brand.id)
         .join(DeviceCategory, DeviceCategory.id == DeviceModel.category_id)
-        .where(DeviceCategory.slug == category_slug, Brand.is_active.is_(True), DeviceModel.is_active.is_(True))
+        .where(
+            DeviceCategory.slug == category_slug,
+            Brand.is_active.is_(True),
+            Brand.is_archived.is_(False),
+            DeviceModel.is_active.is_(True),
+            DeviceModel.publish_status == "published",
+        )
         .distinct()
         .order_by(Brand.sort_order)
     )
     brands = db.scalars(stmt).all()
     if not brands:
-        return db.scalars(select(Brand).where(Brand.is_active.is_(True)).order_by(Brand.sort_order)).all()
+        return db.scalars(
+            select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)
+        ).all()
     return brands
 
 
@@ -50,7 +62,7 @@ def list_models(
     stmt = (
         select(DeviceModel)
         .options(joinedload(DeviceModel.brand), joinedload(DeviceModel.category))
-        .where(DeviceModel.is_active.is_(True))
+        .where(DeviceModel.is_active.is_(True), DeviceModel.publish_status == "published")
     )
     if category_slug:
         stmt = stmt.join(DeviceCategory, DeviceCategory.id == DeviceModel.category_id).where(DeviceCategory.slug == category_slug)
@@ -93,7 +105,11 @@ def get_model_detail(slug: str, city_id: Optional[int] = None, db: Session = Dep
     model = db.scalar(
         select(DeviceModel)
         .options(joinedload(DeviceModel.brand), joinedload(DeviceModel.category))
-        .where(DeviceModel.slug == slug, DeviceModel.is_active.is_(True))
+        .where(
+            DeviceModel.slug == slug,
+            DeviceModel.is_active.is_(True),
+            DeviceModel.publish_status == "published",
+        )
     )
     if not model:
         raise HTTPException(status_code=404, detail="Device model not found.")
@@ -117,12 +133,21 @@ def get_model_detail(slug: str, city_id: Optional[int] = None, db: Session = Dep
         if not existing or (p.city_id is not None):
             by_issue[p.repair_issue_id] = p
 
+    from app.security import utcnow
+
+    now = utcnow()
     issues_out: list[DeviceIssuePriceOut] = []
     for p in sorted(by_issue.values(), key=lambda x: x.repair_issue.sort_order):
         ri = p.repair_issue
+        effective_sale = p.sale_price_inr
+        if p.promo_price_inr is not None:
+            starts_ok = p.promo_starts_at is None or p.promo_starts_at <= now
+            ends_ok = p.promo_ends_at is None or p.promo_ends_at >= now
+            if starts_ok and ends_ok:
+                effective_sale = p.promo_price_inr
         discount_pct = 0
-        if p.mrp_inr > p.sale_price_inr and p.mrp_inr > 0:
-            discount_pct = int(round(((p.mrp_inr - p.sale_price_inr) / p.mrp_inr) * 100))
+        if p.mrp_inr > effective_sale and p.mrp_inr > 0:
+            discount_pct = int(round(((p.mrp_inr - effective_sale) / p.mrp_inr) * 100))
         issues_out.append(
             DeviceIssuePriceOut(
                 price_id=p.id,
@@ -134,7 +159,7 @@ def get_model_detail(slug: str, city_id: Optional[int] = None, db: Session = Dep
                 estimated_duration_mins=ri.estimated_duration_mins,
                 warranty_days=ri.warranty_days,
                 mrp_inr=p.mrp_inr,
-                sale_price_inr=p.sale_price_inr,
+                sale_price_inr=effective_sale,
                 discount_percent=discount_pct,
                 doorstep_available=p.doorstep_available,
                 pickup_available=p.pickup_available,

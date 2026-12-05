@@ -282,7 +282,13 @@ export function Header() {
                         <p className="truncate text-sm font-bold text-navy-900">
                           {user.name || "FixSure Customer"}
                         </p>
-                        <p className="text-xs text-slate-500">{maskPhone(user.phone)}</p>
+                        {user.role === "super_admin" ? (
+                          <p className="mt-0.5 inline-flex items-center rounded-md bg-[#0B1F3A] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#C59B43]">
+                            Super Admin · Business Owner
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-500">{maskPhone(user.phone)}</p>
+                        )}
                       </div>
                     </div>
 
@@ -339,9 +345,10 @@ export function Header() {
                         <Link
                           href="/management"
                           onClick={() => setAccountMenuOpen(false)}
-                          className="block rounded-xl bg-[#0B1F3A] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#C59B43] hover:bg-[#111D30]"
+                          className="mt-1 flex items-center justify-between rounded-xl bg-[#0B1F3A] px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-[#C59B43] shadow-sm hover:bg-[#111D30]"
                         >
-                          Command Center →
+                          <span>Admin Control Center</span>
+                          <span>→</span>
                         </Link>
                       )}
                       {user.role === "technician" && (

@@ -463,7 +463,7 @@ function DashboardContent() {
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-400">
-                FixSure Customer Portal
+                {user.role === "super_admin" ? "Super Admin · Business Owner" : "FixSure Customer Portal"}
               </p>
               <h1 className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
                 Hi, {getFirstName(user.name, user.phone)}
@@ -482,7 +482,7 @@ function DashboardContent() {
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-gold-400/50 bg-[#111D30] px-5 text-xs font-bold text-gold-400 transition hover:bg-navy-900"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Command Center
+                Admin Control Center
               </Link>
             )}
             <Link

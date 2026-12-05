@@ -57,9 +57,11 @@ type SectionId =
   | "technicians"
   | "catalog"
   | "services"
+  | "inventory"
   | "warranties"
   | "finance"
   | "cms"
+  | "features"
   | "health"
   | "errors"
   | "security"
@@ -107,13 +109,17 @@ const NAV_GROUPS: Array<{
       { id: "technicians", label: "Technicians", icon: Package },
       { id: "catalog", label: "Device Catalog", icon: Smartphone },
       { id: "services", label: "Services & Pricing", icon: Wrench },
+      { id: "inventory", label: "Spare Parts & Inventory", icon: Package },
       { id: "warranties", label: "Warranties", icon: ShieldCheck },
       { id: "finance", label: "Finance & Revenue", icon: DollarSign },
     ],
   },
   {
     group: "WEBSITE MANAGEMENT",
-    items: [{ id: "cms", label: "CMS, FAQs & Banners", icon: FileText }],
+    items: [
+      { id: "cms", label: "CMS, FAQs & Banners", icon: FileText },
+      { id: "features", label: "Feature Control", icon: Command },
+    ],
   },
   {
     group: "SYSTEM MANAGEMENT",
@@ -132,8 +138,8 @@ export default function ManagementCommandCenterPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [csrfToken, setCsrfToken] = useState("");
 
-  // Theme & layout
-  const [darkMode, setDarkMode] = useState(true);
+  // Theme & layout (clean ivory/white main workspace default + deep navy sidebar, optional dark mode)
+  const [darkMode, setDarkMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -206,6 +212,13 @@ export default function ManagementCommandCenterPage() {
   const [newIssue, setNewIssue] = useState({ name: "", slug: "", estimated_duration_mins: 45, warranty_days: 90, parts_quality: "OEM-Grade Tested" });
   const [priceForm, setPriceForm] = useState({ device_model_id: 1, repair_issue_id: 1, mrp_inr: "5999", sale_price_inr: "4999" });
   const [newTech, setNewTech] = useState({ name: "", phone: "", employee_code: "", city_id: 1, specialties: "Smartphones & Tablets" });
+  const [inventoryData, setInventoryData] = useState<{ items: any[]; low_stock_count: number; total_skus: number }>({ items: [], low_stock_count: 0, total_skus: 0 });
+  const [newPart, setNewPart] = useState({ name: "", sku: "", part_category: "Display", supplier_name: "", purchase_cost_inr: "0", selling_price_inr: "0", available_stock: "0", low_stock_threshold: "5" });
+  const [expensesData, setExpensesData] = useState<{ total_expenses_inr: number; items: any[] }>({ total_expenses_inr: 0, items: [] });
+  const [newExpense, setNewExpense] = useState({ category: "Parts Purchase", description: "", amount_inr: "", expense_date: new Date().toISOString().slice(0, 10) });
+  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
+  const [featurePassword, setFeaturePassword] = useState("");
+  const [bulkPrice, setBulkPrice] = useState({ percent_change: "0", flat_delta_inr: "0" });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -258,9 +271,12 @@ export default function ManagementCommandCenterPage() {
         mgmtFetch<any>("/management/security/status"),
         mgmtFetch<any[]>("/management/notifications"),
         mgmtFetch<any[]>("/management/audit-logs"),
+        mgmtFetch<any>("/management/inventory"),
+        mgmtFetch<any>("/management/finance/expenses"),
+        mgmtFetch<any>("/management/features"),
       ]);
       const [
-        cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud
+        cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud, inv, exp, ftr
       ] = results;
       if (cOv.status === "fulfilled") setCmdOverview(cOv.value);
       if (lOv.status === "fulfilled") setLegacyOverview(lOv.value);
@@ -294,6 +310,9 @@ export default function ManagementCommandCenterPage() {
       if (secSt.status === "fulfilled") setSecStatus(secSt.value);
       setNotifications(pick(notifs, []));
       setAudits(pick(aud, []));
+      if (inv.status === "fulfilled") setInventoryData(inv.value);
+      if (exp.status === "fulfilled") setExpensesData(exp.value);
+      if (ftr.status === "fulfilled") setFeatureFlags(ftr.value?.flags || {});
     } catch {
       // handled gracefully
     }
@@ -640,8 +659,8 @@ export default function ManagementCommandCenterPage() {
                 <div className="text-base font-extrabold tracking-tight">
                   Fix<span className="text-[#C59B43]">Sure</span>
                 </div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#C59B43]">
-                  Command Center
+                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#C59B43]">
+                  Admin Control Center
                 </p>
               </div>
             )}
@@ -697,7 +716,13 @@ export default function ManagementCommandCenterPage() {
 
           <div className="border-t border-white/10 p-3">
             {!sidebarCollapsed && (
-              <p className="mb-2 truncate text-[11px] text-slate-300">{adminUser.email}</p>
+              <div className="mb-2.5">
+                <p className="truncate text-xs font-bold text-white">{adminUser.name || "Chetan Vinod Yadav"}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#C59B43]">
+                  Super Admin · Business Owner
+                </p>
+                <p className="truncate text-[10px] text-slate-400">{adminUser.email}</p>
+              </div>
             )}
             <button
               type="button"
@@ -723,12 +748,19 @@ export default function ManagementCommandCenterPage() {
                 <Menu className="h-4 w-4" />
               </button>
               <div className="text-xs">
-                <span className={subText}>FixSure Command Center / </span>
+                <span className={subText}>FixSure Admin Control Center / </span>
                 <span className="font-bold">{activeItem?.label}</span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="/"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3 py-1.5 text-xs font-bold text-[#C59B43] hover:bg-[#111D30]"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>View Website</span>
+              </a>
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
@@ -1343,6 +1375,60 @@ export default function ManagementCommandCenterPage() {
                   </label>
                   <button type="submit" className="ml-2 rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Publish Model</button>
                 </form>
+
+                {/* Manage Published / Draft / Archived Models */}
+                <div className={`${cardCls} lg:col-span-2 space-y-3`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-bold">All Device Models ({models.length})</h3>
+                    <a
+                      href={`${API_BASE}/management/models/export/csv`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:border-[#C59B43]"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Export CSV
+                    </a>
+                  </div>
+                  <div className="max-h-96 space-y-2 overflow-y-auto">
+                    {models.slice(0, 60).map((m) => (
+                      <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/20 px-3 py-2 text-xs">
+                        <div>
+                          <span className="font-bold">{m.name}</span>
+                          <span className={`ml-2 ${subText}`}>{m.brand_name} · {m.category_name}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={m.publish_status || "published"}
+                            onChange={async (e) => {
+                              await mgmtFetch(`/management/models/${m.id}/status`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ publish_status: e.target.value }),
+                              });
+                              showToast(`Model status set to ${e.target.value}.`);
+                              loadAll();
+                            }}
+                            className={inputCls}
+                          >
+                            <option value="published">published</option>
+                            <option value="draft">draft</option>
+                            <option value="archived">archived</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await mgmtFetch(`/management/models/${m.id}/duplicate`, { method: "POST" });
+                              showToast("Model duplicated as draft.");
+                              loadAll();
+                            }}
+                            className="rounded-lg border border-slate-300/30 px-2.5 py-1 text-[11px] font-semibold hover:border-[#C59B43]"
+                          >
+                            Duplicate
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1394,6 +1480,115 @@ export default function ManagementCommandCenterPage() {
                   </div>
                   <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Publish Price</button>
                 </form>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await mgmtFetch<{ updated_count: number }>("/management/issues/bulk-price-update", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        percent_change: Number(bulkPrice.percent_change) || null,
+                        flat_delta_inr: Number(bulkPrice.flat_delta_inr) || null,
+                      }),
+                    });
+                    showToast(`Updated ${res.updated_count} price entries.`);
+                    loadAll();
+                  }}
+                  className={`${cardCls} lg:col-span-2 space-y-3`}
+                >
+                  <h3 className="font-display text-sm font-bold">Bulk Price Adjustment</h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input type="number" step="0.5" value={bulkPrice.percent_change} onChange={(e) => setBulkPrice({ ...bulkPrice, percent_change: e.target.value })} placeholder="Percent % (e.g. 5 or -10)" className={inputCls} />
+                    <input type="number" value={bulkPrice.flat_delta_inr} onChange={(e) => setBulkPrice({ ...bulkPrice, flat_delta_inr: e.target.value })} placeholder="Flat Delta INR (e.g. 200)" className={inputCls} />
+                  </div>
+                  <button type="submit" className="rounded-lg bg-[#0B1F3A] px-4 py-2 text-xs font-bold text-[#C59B43]">Apply Bulk Update</button>
+                </form>
+              </div>
+            )}
+
+            {/* SPARE PARTS & INVENTORY */}
+            {section === "inventory" && (
+              <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Total SKUs</p><p className="mt-1 text-2xl font-bold">{inventoryData.total_skus}</p></div>
+                  <div className={cardCls}><p className={`text-xs ${subText}`}>Low Stock Alerts</p><p className="mt-1 text-2xl font-bold text-amber-500">{inventoryData.low_stock_count}</p></div>
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await mgmtFetch("/management/inventory", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        ...newPart,
+                        purchase_cost_inr: Number(newPart.purchase_cost_inr || 0),
+                        selling_price_inr: Number(newPart.selling_price_inr || 0),
+                        available_stock: Number(newPart.available_stock || 0),
+                        low_stock_threshold: Number(newPart.low_stock_threshold || 5),
+                      }),
+                    });
+                    setNewPart({ name: "", sku: "", part_category: "Display", supplier_name: "", purchase_cost_inr: "0", selling_price_inr: "0", available_stock: "0", low_stock_threshold: "5" });
+                    showToast("Spare part added to inventory.");
+                    loadAll();
+                  }}
+                  className={`${cardCls} grid gap-2 sm:grid-cols-4`}
+                >
+                  <input type="text" required value={newPart.name} onChange={(e) => setNewPart({ ...newPart, name: e.target.value })} placeholder="Part Name" className={inputCls} />
+                  <input type="text" required value={newPart.sku} onChange={(e) => setNewPart({ ...newPart, sku: e.target.value })} placeholder="SKU (e.g. IP15-OLED)" className={inputCls} />
+                  <input type="number" value={newPart.available_stock} onChange={(e) => setNewPart({ ...newPart, available_stock: e.target.value })} placeholder="Stock Qty" className={inputCls} />
+                  <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Add Spare Part</button>
+                </form>
+                <div className="space-y-2">
+                  {inventoryData.items.map((p) => (
+                    <div key={p.id} className={`${cardCls} flex flex-wrap items-center justify-between gap-3`}>
+                      <div>
+                        <span className="font-mono text-xs font-bold text-[#C59B43]">{p.sku}</span>
+                        <span className="ml-2 text-sm font-bold">{p.name}</span>
+                        <p className={`text-xs ${subText}`}>Available: <strong>{p.available_stock}</strong> · Threshold: {p.low_stock_threshold} {p.is_low_stock ? "· LOW STOCK" : ""}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={async () => { await mgmtFetch(`/management/inventory/${p.id}/adjust`, { method: "POST", body: JSON.stringify({ delta: 1, reason: "Manual restock +1" }) }); showToast("Stock +1"); loadAll(); }} className="rounded-lg border border-slate-300/30 px-3 py-1 text-xs font-semibold">+1</button>
+                        <button type="button" onClick={async () => { await mgmtFetch(`/management/inventory/${p.id}/adjust`, { method: "POST", body: JSON.stringify({ delta: -1, reason: "Manual usage -1" }) }); showToast("Stock -1"); loadAll(); }} className="rounded-lg border border-slate-300/30 px-3 py-1 text-xs font-semibold">-1</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* WEBSITE FEATURE CONTROL */}
+            {section === "features" && (
+              <div className={`${cardCls} space-y-4`}>
+                <h2 className="font-display text-base font-bold">Website Feature Control (Reauthentication Required)</h2>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(featureFlags).map(([k, v]) => (
+                    <label key={k} className="flex items-center justify-between rounded-lg border border-slate-300/30 px-3 py-2 text-xs">
+                      <span className="font-semibold capitalize">{k.replace(/_/g, " ")}</span>
+                      <input type="checkbox" checked={Boolean(v)} onChange={(e) => setFeatureFlags({ ...featureFlags, [k]: e.target.checked })} />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="password" value={featurePassword} onChange={(e) => setFeaturePassword(e.target.value)} placeholder="Confirm owner password to save" className={`${inputCls} w-64`} />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await mgmtFetch("/management/features", {
+                          method: "PUT",
+                          body: JSON.stringify({ flags: featureFlags, current_password: featurePassword }),
+                        });
+                        setFeaturePassword("");
+                        showToast("Feature flags updated.");
+                        loadAll();
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : "Failed to save feature flags.");
+                      }
+                    }}
+                    className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    Save Feature Settings
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1452,6 +1647,44 @@ export default function ManagementCommandCenterPage() {
                   <div className={cardCls}><p className={`text-xs ${subText}`}>Outstanding</p><p className="mt-1 text-xl font-bold text-amber-400">{formatINR(finance.outstanding_payments_inr)}</p></div>
                   <div className={cardCls}><p className={`text-xs ${subText}`}>Discounts</p><p className="mt-1 text-xl font-bold">{formatINR(finance.total_discounts_inr)}</p></div>
                   <div className={cardCls}><p className={`text-xs ${subText}`}>Refunds</p><p className="mt-1 text-xl font-bold text-red-400">{formatINR(finance.total_refunds_inr)}</p></div>
+                </div>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      await mgmtFetch("/management/finance/expenses", {
+                        method: "POST",
+                        body: JSON.stringify({ ...newExpense, amount_inr: Number(newExpense.amount_inr) }),
+                      });
+                      setNewExpense({ ...newExpense, description: "", amount_inr: "" });
+                      showToast("Expense recorded.");
+                      loadAll();
+                    }}
+                    className={`${cardCls} space-y-3`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display text-sm font-bold">Record Actual Expense (Total: {formatINR(expensesData.total_expenses_inr)})</h3>
+                      <a href={`${API_BASE}/management/finance/export/csv`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#C59B43] underline">Export CSV</a>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input type="text" required value={newExpense.category} onChange={(e) => setNewExpense({ ...newExpense, category: e.target.value })} placeholder="Category" className={inputCls} />
+                      <input type="number" required value={newExpense.amount_inr} onChange={(e) => setNewExpense({ ...newExpense, amount_inr: e.target.value })} placeholder="Amount INR" className={inputCls} />
+                    </div>
+                    <input type="text" required value={newExpense.description} onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })} placeholder="Description" className={`${inputCls} w-full`} />
+                    <button type="submit" className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]">Record Expense</button>
+                  </form>
+                  <div className={cardCls}>
+                    <h3 className="mb-2 font-display text-sm font-bold">Recent Recorded Expenses</h3>
+                    <div className="space-y-1.5 text-xs">
+                      {expensesData.items.slice(0, 8).map((ex) => (
+                        <div key={ex.id} className="flex justify-between border-b border-slate-200/20 py-1">
+                          <span>{ex.category} · {ex.description}</span>
+                          <span className="font-bold">{formatINR(ex.amount_inr)}</span>
+                        </div>
+                      ))}
+                      {expensesData.items.length === 0 && <p className={subText}>No recorded expenses yet. Net profit is only calculated once actual costs are recorded.</p>}
+                    </div>
+                  </div>
                 </div>
                 <div className={cardCls}>
                   <h3 className="mb-3 font-display text-sm font-bold">Revenue by Device Category</h3>

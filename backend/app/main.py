@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import SessionLocal
 from app.models import ApiTelemetryLog, ErrorEvent
-from app.routers import admin, analytics, auth, bookings, catalog, command_center, content, customer, enquiries, locations, management, support, technician
+from app.routers import admin, analytics, auth, bookings, catalog, command_center, content, control_center, customer, enquiries, locations, management, support, technician
 
 app = FastAPI(
     title=settings.app_name,
@@ -52,6 +52,7 @@ app.include_router(management.router, prefix=API_PREFIX)
 app.include_router(analytics.router, prefix=API_PREFIX)
 app.include_router(support.router, prefix=API_PREFIX)
 app.include_router(command_center.router, prefix=API_PREFIX)
+app.include_router(control_center.router, prefix=API_PREFIX)
 
 
 @app.middleware("http")

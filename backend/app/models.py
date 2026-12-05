@@ -103,8 +103,10 @@ class DeviceCategory(Base):
     slug: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     icon_name: Mapped[str] = mapped_column(String(60), default="smartphone", nullable=False)
+    image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
 
 class Brand(Base):
@@ -116,8 +118,10 @@ class Brand(Base):
     logo_key: Mapped[str] = mapped_column(String(80), nullable=False)
     logo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    category_slugs: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
 
 class DeviceModel(Base):
@@ -137,6 +141,8 @@ class DeviceModel(Base):
     seo_title: Mapped[Optional[str]] = mapped_column(String(180), nullable=True)
     seo_description: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
     is_popular: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    publish_status: Mapped[str] = mapped_column(String(20), default="published", server_default="published", index=True, nullable=False)
+    booking_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -171,6 +177,9 @@ class DeviceIssuePrice(Base):
     city_id: Mapped[Optional[int]] = mapped_column(ForeignKey("cities.id", ondelete="CASCADE"), nullable=True, index=True)
     mrp_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     sale_price_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    promo_price_inr: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)
+    promo_starts_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    promo_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     doorstep_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     pickup_available: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -492,6 +501,8 @@ class Enquiry(Base):
     is_corporate: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True, nullable=False)
     lead_stage: Mapped[str] = mapped_column(String(32), default="new_lead", server_default="new_lead", nullable=False)
     follow_up_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    quotation_amount_inr: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2), nullable=True)
+    converted_booking_code: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -668,3 +679,53 @@ class HealthCheckRun(Base):
     latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     details: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True, nullable=False)
+
+
+class SparePart(Base):
+    __tablename__ = "spare_parts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    sku: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    part_category: Mapped[str] = mapped_column(String(80), default="Display", nullable=False)
+    compatible_models_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    supplier_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    purchase_cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)
+    selling_price_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)
+    available_stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reserved_stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    low_stock_threshold: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    movements: Mapped[list["StockMovement"]] = relationship(back_populates="part", cascade="all, delete-orphan")
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    spare_part_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id", ondelete="CASCADE"), index=True, nullable=False)
+    delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False)
+    booking_code: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    part: Mapped["SparePart"] = relationship(back_populates="movements")
+
+
+class BusinessExpense(Base):
+    __tablename__ = "business_expenses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str] = mapped_column(String(255), nullable=False)
+    amount_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    expense_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    reference_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

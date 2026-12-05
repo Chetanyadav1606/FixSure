@@ -683,6 +683,46 @@ def test_command_center_analytics_support_health_and_finance() -> None:
         assert "kpis" in overview and "funnel" in overview
         health = client.get("/api/v1/management/system/health", headers=sa_headers).json()
         assert health["database"]["status"] == "operational"
+
+        # Inventory CRUD & stock adjustment
+        inv_res = client.post(
+            "/api/v1/management/inventory",
+            json={"name": "iPhone 15 Pro OLED", "sku": f"OLED-{suffix}", "available_stock": 2, "low_stock_threshold": 5},
+            headers=sa_headers,
+        )
+        assert inv_res.status_code == 201, inv_res.text
+        part_id = inv_res.json()["id"]
+        adj_res = client.post(
+            f"/api/v1/management/inventory/{part_id}/adjust",
+            json={"delta": 3, "reason": "Restocked batch"},
+            headers=sa_headers,
+        )
+        assert adj_res.status_code == 200 and adj_res.json()["available_stock"] == 5
+
+        # Business expenses
+        exp_res = client.post(
+            "/api/v1/management/finance/expenses",
+            json={"category": "Parts", "description": "OLED supplier order", "amount_inr": 4500, "expense_date": "2026-12-05"},
+            headers=sa_headers,
+        )
+        assert exp_res.status_code == 201, exp_res.text
+        assert client.get("/api/v1/management/finance/expenses", headers=sa_headers).status_code == 200
+
+        # Feature Control reauthentication
+        bad_feat = client.put(
+            "/api/v1/management/features",
+            json={"flags": {"guest_enquiries": True}, "current_password": "WrongPassword"},
+            headers=sa_headers,
+        )
+        assert bad_feat.status_code == 403
+        ok_feat = client.put(
+            "/api/v1/management/features",
+            json={"flags": {"guest_enquiries": True}, "current_password": "AdminStrong@123"},
+            headers=sa_headers,
+        )
+        assert ok_feat.status_code == 200
+        assert client.get("/api/v1/management/models/export/csv", headers=sa_headers).status_code == 200
+        assert client.get("/api/v1/management/finance/export/csv", headers=sa_headers).status_code == 200
     finally:
         with SessionLocal() as db:
             if created_sa_id:
