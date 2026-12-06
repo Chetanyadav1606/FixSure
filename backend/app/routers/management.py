@@ -228,8 +228,28 @@ def super_admin_login(
             return {"requires_totp": True, "message": "Enter your 6-digit authenticator code or a recovery code."}
 
         verified_2fa = False
+        used_totp_replay_key: Optional[str] = None
         if payload.totp_code and verify_totp(sec.totp_secret, payload.totp_code):
-            verified_2fa = True
+            import hashlib as _hashlib
+            import time as _time
+
+            step_now = int(_time.time()) // 30
+            replay_key = _hashlib.sha256(f"{sec.totp_secret}:{step_now}".encode("utf-8")).hexdigest()[:16]
+            recent_logins = db.scalars(
+                select(AuditLog)
+                .where(
+                    AuditLog.actor_user_id == user.id,
+                    AuditLog.action == "super_admin_login",
+                    AuditLog.created_at >= now - timedelta(seconds=90),
+                )
+            ).all()
+            replayed = any(
+                isinstance(a.details_json, dict) and a.details_json.get("totp_replay_key") == replay_key
+                for a in recent_logins
+            )
+            if not replayed:
+                verified_2fa = True
+                used_totp_replay_key = replay_key
         elif payload.recovery_code:
             candidate_hash = hash_recovery_code(payload.recovery_code, settings.otp_pepper)
             hashes = list(sec.recovery_codes_hashes or [])
@@ -270,7 +290,7 @@ def super_admin_login(
             is_suspicious=is_new_ip,
         )
     )
-    _log_audit(db, user, "super_admin_login", "user", user.id, {"ip": ip})
+    _log_audit(db, user, "super_admin_login", "user", user.id, {"ip": ip, **({"totp_replay_key": used_totp_replay_key} if sec.totp_enabled and used_totp_replay_key is not None else {})})
     db.commit()
     db.refresh(user)
 
@@ -288,6 +308,7 @@ def super_admin_login(
         user.phone,
         session_version=user.session_version,
         ttl_hours=12,
+        mfa_verified=bool(sec.totp_enabled),
     )
     csrf_token = secrets.token_urlsafe(24)
 
@@ -358,7 +379,12 @@ class TotpEnableIn(BaseModel):
 
 
 @router.post("/totp/enable")
-def totp_enable(payload: TotpEnableIn, admin: User = Depends(require_super_admin), db: Session = Depends(get_db)):
+def totp_enable(
+    payload: TotpEnableIn,
+    response: Response,
+    admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == admin.id))
     if not sec or not verify_totp(sec.totp_secret, payload.code):
         raise HTTPException(status_code=400, detail="Invalid 6-digit authenticator code.")
@@ -368,7 +394,24 @@ def totp_enable(payload: TotpEnableIn, admin: User = Depends(require_super_admin
     sec.recovery_codes_hashes = [hash_recovery_code(c, settings.otp_pepper) for c in codes]
     _log_audit(db, admin, "enable_totp", "admin_security", admin.id)
     db.commit()
-    return {"totp_enabled": True, "recovery_codes": codes}
+
+    mfa_token = create_access_token(
+        admin.id,
+        admin.role,
+        admin.phone,
+        session_version=admin.session_version,
+        ttl_hours=12,
+        mfa_verified=True,
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=mfa_token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        max_age=12 * 3600,
+    )
+    return {"totp_enabled": True, "recovery_codes": codes, "access_token": mfa_token}
 
 
 class ReauthIn(BaseModel):
@@ -1461,6 +1504,16 @@ class CmsUpdateIn(BaseModel):
 @router.put("/cms")
 def admin_update_cms(payload: CmsUpdateIn, admin: User = Depends(require_super_admin), db: Session = Depends(get_db)):
     clean_json = _sanitize_value(payload.value_json)
+    if payload.key == "homepage_media":
+        for k, v in list(clean_json.items()):
+            if k.endswith("_url") and isinstance(v, str) and v.strip():
+                u = v.strip()
+                if not (u.startswith("/") or u.startswith("https://")):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Media URL '{k}' must start with '/' or 'https://'.",
+                    )
+                clean_json[k] = u
     row = db.scalar(select(SiteSetting).where(SiteSetting.key == payload.key))
     if not row:
         row = SiteSetting(key=payload.key, value_json=clean_json, updated_by_user_id=admin.id)

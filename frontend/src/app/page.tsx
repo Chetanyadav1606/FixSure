@@ -20,6 +20,10 @@ const BrandsShowcase = dynamic(
   () => import("@/components/home/BrandsShowcase").then((m) => m.BrandsShowcase),
   { ssr: false }
 );
+const BrandFilmSection = dynamic(
+  () => import("@/components/home/BrandFilmSection").then((m) => m.BrandFilmSection),
+  { ssr: false }
+);
 const CraftsmanshipSection = dynamic(
   () => import("@/components/home/CraftsmanshipSection").then((m) => m.CraftsmanshipSection),
   { ssr: false }
@@ -58,7 +62,10 @@ export default function HomePage() {
       {/* 5. 3D-Tilt Interactive Brands Showcase (All Live Catalog Brands) */}
       <BrandsShowcase brands={brands} />
 
-      {/* 6. Scroll-Driven Journey & Precision Craftsmanship */}
+      {/* 6. Brand Commercial Section ("From Broken to Better.") */}
+      <BrandFilmSection />
+
+      {/* 7. Scroll-Driven Journey & Precision Craftsmanship */}
       <CraftsmanshipSection />
 
       {/* 7. Conditional Genuine Customer Testimonials */}

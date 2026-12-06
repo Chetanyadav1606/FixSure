@@ -182,4 +182,19 @@ export interface SiteConfig {
   faqs: {
     items: Array<{ q: string; a: string }>;
   };
+  homepage_media?: {
+    hero_poster_url?: string;
+    hero_video_desktop_url?: string;
+    hero_video_mobile_url?: string;
+    hero_video_webm_url?: string;
+    hero_autoplay?: boolean;
+    brand_film_enabled?: boolean;
+    brand_film_url?: string;
+    brand_film_thumbnail_url?: string;
+    brand_film_vtt_url?: string;
+    brand_film_heading?: string;
+    brand_film_description?: string;
+    brand_film_cta_text?: string;
+    brand_film_placement?: string;
+  };
 }

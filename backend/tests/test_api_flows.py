@@ -11,14 +11,28 @@ def client():
         yield c
 
 
-def _login_phone(client: TestClient, phone: str) -> dict:
-    r = client.post("/api/v1/auth/otp/request", json={"phone": phone})
-    if r.status_code == 429:
-        pytest.skip("Rate limit active on dev test phone")
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert "dev_otp" in data
-    v = client.post("/api/v1/auth/otp/verify", json={"phone": phone, "otp": data["dev_otp"]})
+def _login_verified_customer(client: TestClient, phone: str) -> dict:
+    from app.database import SessionLocal
+    from app.models import User
+    from app.security import hash_password, normalize_phone, utcnow
+
+    email = f"cust_{secrets.token_hex(5)}@example.com"
+    pw = "StrongPass1"
+    with SessionLocal() as db:
+        u = User(
+            name="Verified Test Customer",
+            email=email,
+            phone=normalize_phone(phone),
+            password_hash=hash_password(pw),
+            role="customer",
+            email_verified=True,
+            email_verified_at=utcnow(),
+            is_active=True,
+            terms_accepted_at=utcnow(),
+        )
+        db.add(u)
+        db.commit()
+    v = client.post("/api/v1/auth/login", json={"email": email, "password": pw})
     assert v.status_code == 200, v.text
     return v.json()
 
@@ -60,11 +74,15 @@ def test_locations_and_pincode_validation(client: TestClient):
 def test_full_booking_lifecycle_and_rbac(client: TestClient):
     # Use a fresh customer phone so rate limit never collides across test runs
     rand_phone = f"98{secrets.randbelow(89999999) + 10000000}"
-    cust_auth = _login_phone(client, rand_phone)
+    cust_auth = _login_verified_customer(client, rand_phone)
     cust_headers = {"Authorization": f"Bearer {cust_auth['access_token']}"}
 
-    # Customer cannot access admin overview
-    forbidden = client.get("/api/v1/admin/overview", headers=cust_headers)
+    # Legacy /admin & /auth/otp/* endpoints must be completely removed (404)
+    assert client.get("/api/v1/admin/overview", headers=cust_headers).status_code == 404
+    assert client.post("/api/v1/auth/otp/request", json={"phone": rand_phone}).status_code == 404
+
+    # Customer cannot access management overview
+    forbidden = client.get("/api/v1/management/overview", headers=cust_headers)
     assert forbidden.status_code == 403
 
     # Fetch model, issues, city, slot
@@ -243,7 +261,7 @@ def test_custom_email_signup_login_recovery_and_security(client: TestClient, mon
 
 def test_customer_addresses_devices_and_warranties(client: TestClient):
     phone_a = f"96{secrets.randbelow(89999999) + 10000000}"
-    auth_a = _login_phone(client, phone_a)
+    auth_a = _login_verified_customer(client, phone_a)
     headers_a = {"Authorization": f"Bearer {auth_a['access_token']}"}
 
     prof = client.patch(
@@ -333,7 +351,7 @@ def test_super_admin_security_catalog_enquiries_and_cms(client: TestClient, monk
     client.cookies.clear()
     assert client.get("/api/v1/management/overview").status_code == 401
     cust_phone = f"92{secrets.randbelow(89999999) + 10000000}"
-    cust_auth = _login_phone(client, cust_phone)
+    cust_auth = _login_verified_customer(client, cust_phone)
     cust_headers = {"Authorization": f"Bearer {cust_auth['access_token']}"}
     assert client.get("/api/v1/management/overview", headers=cust_headers).status_code == 403
     assert client.get("/api/v1/management/enquiries", headers=cust_headers).status_code == 403
@@ -519,24 +537,21 @@ def test_command_center_analytics_support_health_and_finance() -> None:
 
     # 2. Register two verified customers via DB helper + login
     def _create_verified_customer(email: str) -> str:
-        res = client.post(
-            "/api/v1/auth/register",
-            json={
-                "name": "Command Customer",
-                "email": email,
-                "phone": f"9{secrets.randbelow(899999999) + 100000000}",
-                "password": pw,
-                "confirm_password": pw,
-                "accept_terms": True,
-            },
-        )
-        assert res.status_code in (200, 201), res.text
+        from app.security import normalize_phone
+
         with SessionLocal() as db:
-            u = db.query(User).filter(User.email == email.lower()).first()
-            assert u is not None
-            u.email_verified = True
-            u.email_verified_at = utcnow()
-            u.is_active = True
+            u = User(
+                name="Command Customer",
+                email=email.lower(),
+                phone=normalize_phone(f"9{secrets.randbelow(899999999) + 100000000}"),
+                password_hash=hash_password(pw),
+                role="customer",
+                email_verified=True,
+                email_verified_at=utcnow(),
+                is_active=True,
+                terms_accepted_at=utcnow(),
+            )
+            db.add(u)
             db.commit()
         lres = client.post("/api/v1/auth/login", json={"email": email, "password": pw})
         assert lres.status_code == 200
@@ -723,6 +738,129 @@ def test_command_center_analytics_support_health_and_finance() -> None:
         assert ok_feat.status_code == 200
         assert client.get("/api/v1/management/models/export/csv", headers=sa_headers).status_code == 200
         assert client.get("/api/v1/management/finance/export/csv", headers=sa_headers).status_code == 200
+    finally:
+        with SessionLocal() as db:
+            if created_sa_id:
+                row = db.get(User, created_sa_id)
+                if row:
+                    db.delete(row)
+            elif orig_sa_state:
+                sid, o_email, o_pw, o_totp, o_enabled = orig_sa_state
+                row = db.get(User, sid)
+                if row:
+                    row.email = o_email
+                    row.password_hash = o_pw
+                sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == sid))
+                if sec:
+                    sec.totp_secret = o_totp
+                    sec.totp_enabled = o_enabled
+            db.commit()
+
+
+def test_phase1_security_hardening_mfa_replay_and_legacy_removal() -> None:
+    import time
+    import uuid
+    from sqlalchemy import select
+    from app.database import SessionLocal
+    from app.models import AdminSecurityProfile, User
+    from app.security import hash_password, utcnow
+    from app.totp import _totp_at, generate_totp_secret
+
+    client = TestClient(app)
+    suffix = uuid.uuid4().hex[:8]
+    sa_email = f"p1_sa_{suffix}@example.com"
+    sa_pass = "Phase1AdminPass@99"
+    totp_secret = generate_totp_secret()
+
+    # 1. Legacy routes must return 404
+    assert client.post("/api/v1/auth/otp/request", json={"phone": "9999900001"}).status_code == 404
+    assert client.post("/api/v1/auth/otp/verify", json={"phone": "9999900001", "otp": "123456"}).status_code == 404
+    assert client.get("/api/v1/admin/overview").status_code == 404
+
+    created_sa_id: int | None = None
+    orig_sa_state: tuple[int, str, str, str | None, bool] | None = None
+    with SessionLocal() as db:
+        existing_sa = db.scalar(select(User).where(User.role == "super_admin"))
+        if existing_sa:
+            sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == existing_sa.id))
+            orig_sa_state = (
+                existing_sa.id,
+                existing_sa.email,
+                existing_sa.password_hash or "",
+                sec.totp_secret if sec else None,
+                sec.totp_enabled if sec else False,
+            )
+            existing_sa.email = sa_email
+            existing_sa.password_hash = hash_password(sa_pass)
+            if not sec:
+                db.add(AdminSecurityProfile(user_id=existing_sa.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[]))
+            else:
+                sec.totp_secret = totp_secret
+                sec.totp_enabled = True
+            db.commit()
+        else:
+            sa = User(
+                name="Phase1 Super Admin",
+                email=sa_email,
+                phone=f"+919{secrets.randbelow(899999999) + 100000000}",
+                password_hash=hash_password(sa_pass),
+                role="super_admin",
+                email_verified=True,
+                email_verified_at=utcnow(),
+                is_active=True,
+            )
+            db.add(sa)
+            db.flush()
+            db.add(AdminSecurityProfile(user_id=sa.id, totp_secret=totp_secret, totp_enabled=True, recovery_codes_hashes=[]))
+            db.commit()
+            created_sa_id = sa.id
+
+    try:
+        # 2. Customer-login (/auth/login) token for super_admin must NOT bypass MFA on /management/*
+        cust_login = client.post("/api/v1/auth/login", json={"email": sa_email, "password": sa_pass})
+        assert cust_login.status_code == 200, cust_login.text
+        no_mfa_headers = {"Authorization": f"Bearer {cust_login.json()['access_token']}"}
+        assert client.get("/api/v1/management/command/overview", headers=no_mfa_headers).status_code == 403
+
+        # 3. Super Admin /management/login with valid TOTP succeeds, and immediate replay is rejected
+        totp_now = _totp_at(totp_secret, int(time.time()) // 30)
+        ok_login = client.post(
+            "/api/v1/management/login",
+            json={"email": sa_email, "password": sa_pass, "totp_code": totp_now},
+        )
+        assert ok_login.status_code == 200, ok_login.text
+        sa_headers = {"Authorization": f"Bearer {ok_login.json()['access_token']}"}
+
+        replay_login = client.post(
+            "/api/v1/management/login",
+            json={"email": sa_email, "password": sa_pass, "totp_code": totp_now},
+        )
+        assert replay_login.status_code == 401
+
+        # 4. Invalid media upload mime type rejected
+        bad_media = client.post(
+            "/api/v1/management/media/upload",
+            json={"filename": "evil.html", "mime_type": "text/html", "data_base64": "PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="},
+            headers=sa_headers,
+        )
+        assert bad_media.status_code in (400, 422)
+
+        # 5. Incomplete MFA enrollment restricts access to security/totp endpoints only
+        with SessionLocal() as db:
+            sa_row = db.scalar(select(User).where(User.role == "super_admin"))
+            sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == sa_row.id))
+            sec.totp_enabled = False
+            db.commit()
+
+        unenrolled_login = client.post(
+            "/api/v1/management/login",
+            json={"email": sa_email, "password": sa_pass},
+        )
+        assert unenrolled_login.status_code == 200
+        assert unenrolled_login.json()["totp_setup_required"] is True
+        unenrolled_headers = {"Authorization": f"Bearer {unenrolled_login.json()['access_token']}"}
+        assert client.get("/api/v1/management/security/status", headers=unenrolled_headers).status_code == 200
+        assert client.get("/api/v1/management/command/overview", headers=unenrolled_headers).status_code == 403
     finally:
         with SessionLocal() as db:
             if created_sa_id:

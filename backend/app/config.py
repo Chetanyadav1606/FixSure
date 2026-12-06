@@ -1,4 +1,8 @@
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET_PLACEHOLDER = "dev-only-fixsure-secret-key-change-in-production-32b"
+_DEV_PEPPER_PLACEHOLDER = "dev-only-fixsure-otp-pepper-change-in-production"
 
 
 class Settings(BaseSettings):
@@ -34,13 +38,23 @@ class Settings(BaseSettings):
     )
 
     @property
+    def is_hosted(self) -> bool:
+        return bool(os.environ.get("VERCEL")) or self.app_env.lower() in ("production", "preview", "staging")
+
+    @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
 
     @property
     def allow_dev_otp(self) -> bool:
-        # Strictly disabled in production regardless of flag
-        return (not self.is_production) and self.enable_dev_otp_preview
+        # Strictly disabled in any hosted or production/preview environment
+        return (not self.is_hosted) and self.enable_dev_otp_preview
 
 
 settings = Settings()
+
+if settings.is_hosted:
+    if settings.secret_key == _DEV_SECRET_PLACEHOLDER or len(settings.secret_key) < 32:
+        raise RuntimeError("SECRET_KEY must be configured with a strong secret in hosted environments.")
+    if settings.otp_pepper == _DEV_PEPPER_PLACEHOLDER or len(settings.otp_pepper) < 16:
+        raise RuntimeError("OTP_PEPPER must be configured with a strong secret in hosted environments.")

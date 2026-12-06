@@ -219,6 +219,20 @@ export default function ManagementCommandCenterPage() {
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
   const [featurePassword, setFeaturePassword] = useState("");
   const [bulkPrice, setBulkPrice] = useState({ percent_change: "0", flat_delta_inr: "0" });
+  const [homepageMedia, setHomepageMedia] = useState({
+    hero_poster_url: "/media/fixsure-hero-poster.webp",
+    hero_video_desktop_url: "/media/fixsure-hero-cinematic-desktop.mp4",
+    hero_video_mobile_url: "/media/fixsure-hero-cinematic-mobile.mp4",
+    hero_video_webm_url: "/media/fixsure-hero-cinematic.webm",
+    hero_autoplay: true,
+    brand_film_enabled: true,
+    brand_film_url: "/media/fixsure-brand-film-60s.mp4",
+    brand_film_thumbnail_url: "/media/fixsure-brand-film-thumbnail.webp",
+    brand_film_vtt_url: "/media/fixsure-brand-film-en.vtt",
+    brand_film_heading: "From Broken to Better.",
+    brand_film_description: "Discover how FixSure brings professional device repair directly to your doorstep.",
+    brand_film_cta_text: "Book My Repair",
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -278,6 +292,18 @@ export default function ManagementCommandCenterPage() {
       const [
         cOv, lOv, ana, vAna, liveV, act, custs, bks, tkts, tStats, enqs, techs, cats, brs, mds, iss, warrs, fin, cms, hlt, prf, vrc, errs, secEv, secSt, notifs, aud, inv, exp, ftr
       ] = results;
+      if (cOv.status === "rejected") {
+        const msg = cOv.reason instanceof Error ? cOv.reason.message : "";
+        if (msg.toLowerCase().includes("two-factor") || msg.toLowerCase().includes("enrollment")) {
+          if (secSt.status === "fulfilled" && !secSt.value?.totp_enabled) {
+            setSection("security");
+            showToast("Complete 2FA enrollment in Security & 2FA to unlock all modules.");
+          } else {
+            setAdminUser(null);
+            setLoginError("Please sign in with your 2FA code to access the Admin Control Center.");
+          }
+        }
+      }
       if (cOv.status === "fulfilled") setCmdOverview(cOv.value);
       if (lOv.status === "fulfilled") setLegacyOverview(lOv.value);
       if (ana.status === "fulfilled") setAnalytics(ana.value);
@@ -301,6 +327,9 @@ export default function ManagementCommandCenterPage() {
         setFaqJsonText(JSON.stringify(cms.value?.faqs?.items || [], null, 2));
         setAnnouncementText(cms.value?.announcement?.text || "");
         setAnnouncementEnabled(Boolean(cms.value?.announcement?.enabled));
+        if (cms.value?.homepage_media) {
+          setHomepageMedia((prev) => ({ ...prev, ...cms.value.homepage_media }));
+        }
       }
       if (hlt.status === "fulfilled") setSysHealth(hlt.value);
       if (prf.status === "fulfilled") setSysPerf(prf.value);
@@ -1741,6 +1770,49 @@ export default function ManagementCommandCenterPage() {
                     Publish FAQs
                   </button>
                 </div>
+
+                {/* Homepage Media & Brand Films Manager */}
+                <div className={`${cardCls} space-y-3`}>
+                  <h3 className="font-display text-sm font-bold">Homepage Media &amp; Brand Films</h3>
+                  <p className={`text-xs ${subText}`}>
+                    Configure hero video/poster sources, brand commercial MP4/WebVTT captions, autoplay, and section copy without modifying code.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input type="text" value={homepageMedia.hero_poster_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, hero_poster_url: e.target.value })} placeholder="Hero Poster URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.hero_video_desktop_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, hero_video_desktop_url: e.target.value })} placeholder="Hero Desktop MP4 URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.hero_video_mobile_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, hero_video_mobile_url: e.target.value })} placeholder="Hero Mobile MP4 URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.hero_video_webm_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, hero_video_webm_url: e.target.value })} placeholder="Hero WebM URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.brand_film_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_url: e.target.value })} placeholder="Brand Film 60s MP4 URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.brand_film_thumbnail_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_thumbnail_url: e.target.value })} placeholder="Brand Film Thumbnail URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.brand_film_vtt_url} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_vtt_url: e.target.value })} placeholder="WebVTT Captions URL" className={inputCls} />
+                    <input type="text" value={homepageMedia.brand_film_heading} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_heading: e.target.value })} placeholder="Section Heading" className={inputCls} />
+                  </div>
+                  <input type="text" value={homepageMedia.brand_film_description} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_description: e.target.value })} placeholder="Section Description" className={`${inputCls} w-full`} />
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={homepageMedia.hero_autoplay} onChange={(e) => setHomepageMedia({ ...homepageMedia, hero_autoplay: e.target.checked })} />
+                      <span>Hero Autoplay</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={homepageMedia.brand_film_enabled} onChange={(e) => setHomepageMedia({ ...homepageMedia, brand_film_enabled: e.target.checked })} />
+                      <span>Show Brand Film Section</span>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await mgmtFetch("/management/cms", {
+                        method: "PUT",
+                        body: JSON.stringify({ key: "homepage_media", value_json: homepageMedia }),
+                      });
+                      showToast("Homepage media configuration published.");
+                      loadAll();
+                    }}
+                    className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    Publish Homepage Media
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1881,12 +1953,14 @@ export default function ManagementCommandCenterPage() {
                         <button
                           type="button"
                           onClick={async () => {
-                            const res = await mgmtFetch<{ recovery_codes: string[] }>("/management/totp/enable", {
+                            const res = await mgmtFetch<{ recovery_codes: string[]; access_token?: string }>("/management/totp/enable", {
                               method: "POST",
                               body: JSON.stringify({ code: totpVerifyCode }),
                             });
+                            if (res.access_token) setStoredToken(res.access_token);
                             setNewRecoveryCodes(res.recovery_codes);
                             setTotpSetup(null);
+                            showToast("Two-factor authentication enabled.");
                             loadAll();
                           }}
                           className="rounded-lg bg-[#C59B43] px-3 font-bold text-[#080F1D]"

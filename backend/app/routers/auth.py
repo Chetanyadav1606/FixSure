@@ -33,6 +33,7 @@ from app.schemas import (
 from app.security import (
     SESSION_COOKIE_NAME,
     create_access_token,
+    enforce_db_rate_limit,
     generate_otp_code,
     get_current_user,
     get_current_user_optional,
@@ -301,6 +302,7 @@ def change_pending_signup_email(payload: PendingEmailChangeIn, db: Session = Dep
 
 @router.post("/login")
 def login_with_email(payload: EmailLoginIn, response: Response, db: Session = Depends(get_db)):
+    enforce_db_rate_limit(db, "/api/v1/auth/login", max_requests=30, window_seconds=60)
     email = normalize_email(payload.email)
     now = utcnow()
     user = db.scalar(select(User).where(User.email == email))
@@ -500,65 +502,3 @@ def update_me(payload: ProfileUpdateIn, user: User = Depends(get_current_user), 
     db.commit()
     db.refresh(user)
     return user
-
-
-# Internal / Dev-only staff & test helper (not used by customer UI)
-@router.post("/otp/request")
-def request_otp(payload: OtpRequestIn, db: Session = Depends(get_db)):
-    if settings.is_production:
-        raise HTTPException(status_code=404, detail="Not found.")
-    phone = normalize_phone(payload.phone)
-    now = utcnow()
-    latest = db.scalar(
-        select(OtpChallenge)
-        .where(OtpChallenge.phone == phone)
-        .order_by(desc(OtpChallenge.created_at))
-        .limit(1)
-    )
-    if latest and (now - latest.created_at).total_seconds() < settings.otp_rate_limit_seconds:
-        wait_secs = int(settings.otp_rate_limit_seconds - (now - latest.created_at).total_seconds())
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Please wait {max(wait_secs, 1)} seconds before requesting another OTP.",
-        )
-    otp_code = generate_otp_code()
-    db.add(
-        OtpChallenge(
-            phone=phone,
-            otp_hash=hash_otp(phone, otp_code),
-            expires_at=now + timedelta(seconds=settings.otp_ttl_seconds),
-        )
-    )
-    db.commit()
-    res = {"message": "OTP sent.", "phone": phone, "expires_in_seconds": settings.otp_ttl_seconds}
-    if settings.allow_dev_otp:
-        res["dev_otp"] = otp_code
-    return res
-
-
-@router.post("/otp/verify")
-def verify_otp(payload: OtpVerifyIn, response: Response, db: Session = Depends(get_db)):
-    if settings.is_production:
-        raise HTTPException(status_code=404, detail="Not found.")
-    phone = normalize_phone(payload.phone)
-    now = utcnow()
-    challenge = db.scalar(
-        select(OtpChallenge)
-        .where(OtpChallenge.phone == phone, OtpChallenge.consumed_at.is_(None))
-        .order_by(desc(OtpChallenge.created_at))
-        .limit(1)
-    )
-    if not challenge or challenge.expires_at < now or not verify_otp_hash(phone, payload.otp.strip(), challenge.otp_hash):
-        raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
-    challenge.consumed_at = now
-
-    user = db.scalar(select(User).where(User.phone == phone))
-    if not user:
-        user = User(phone=phone, role="customer", is_active=True, email_verified=True)
-        db.add(user)
-    user.last_login_at = now
-    db.commit()
-    db.refresh(user)
-    token = create_access_token(user.id, user.role, user.phone, session_version=user.session_version)
-    _set_session_cookie(response, token)
-    return {"user": UserOut.model_validate(user), "access_token": token}

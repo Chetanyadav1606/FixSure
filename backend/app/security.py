@@ -106,6 +106,7 @@ def create_access_token(
     phone: str,
     session_version: int = 1,
     ttl_hours: Optional[int] = None,
+    mfa_verified: bool = False,
 ) -> str:
     now = utcnow()
     hours = ttl_hours if ttl_hours is not None else settings.session_ttl_hours
@@ -114,6 +115,7 @@ def create_access_token(
         "role": role,
         "phone": phone,
         "sv": session_version,
+        "mfa": mfa_verified,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=hours)).timestamp()),
     }
@@ -208,13 +210,45 @@ def require_roles(*allowed_roles: str):
     return _dependency
 
 
+_MFA_ENROLLMENT_ALLOWED_PATHS = {
+    "/api/v1/management/security/status",
+    "/api/v1/management/totp/setup",
+    "/api/v1/management/totp/enable",
+    "/api/v1/management/sessions/revoke-all",
+}
+
+
+def enforce_db_rate_limit(db: Session, path_prefix: str, max_requests: int, window_seconds: int = 60) -> None:
+    """Serverless-safe DB-backed burst rate limiter using ApiTelemetryLog."""
+    from sqlalchemy import func, select
+    from app.models import ApiTelemetryLog
+
+    cutoff = utcnow() - timedelta(seconds=window_seconds)
+    recent_count = db.scalar(
+        select(func.count(ApiTelemetryLog.id)).where(
+            ApiTelemetryLog.path == path_prefix,
+            ApiTelemetryLog.created_at >= cutoff,
+        )
+    ) or 0
+    if recent_count >= max_requests:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please try again in a minute.",
+        )
+
+
 def require_super_admin(
     request: Request,
     authorization: Optional[str] = Header(default=None),
+    fixsure_session: Optional[str] = Cookie(default=None),
     fixsure_csrf: Optional[str] = Cookie(default=None),
     x_fixsure_csrf: Optional[str] = Header(default=None),
     user=Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    from sqlalchemy import select
+    from app.models import AdminSecurityProfile
+
     if user.role != "super_admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -228,5 +262,21 @@ def require_super_admin(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="CSRF verification failed.",
+            )
+
+    raw_token = extract_token(authorization=authorization, fixsure_session=fixsure_session)
+    claims = decode_access_token(raw_token) if raw_token else {}
+    sec = db.scalar(select(AdminSecurityProfile).where(AdminSecurityProfile.user_id == user.id))
+    if sec and sec.totp_enabled:
+        if claims.get("mfa") is not True:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Administrator two-factor authentication required.",
+            )
+    else:
+        if request.url.path not in _MFA_ENROLLMENT_ALLOWED_PATHS:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Complete two-factor authentication enrollment before accessing administrative data.",
             )
     return user

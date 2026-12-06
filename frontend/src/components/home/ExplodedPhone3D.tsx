@@ -1,343 +1,252 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import {
-  ArrowRight,
-  BatteryCharging,
-  Camera,
-  Clock,
-  Cpu,
-  Layers,
-  MonitorSmartphone,
-  Plug,
-  ShieldCheck,
-} from "lucide-react";
+import { ArrowRight, Layers, RotateCcw } from "lucide-react";
+import { apiFetch, formatINR } from "@/lib/api";
+import type { DeviceIssuePrice, DeviceModel } from "@/lib/types";
 
-const COMPONENTS = [
+interface HardwarePart {
+  id: string;
+  label: string;
+  layerTag: string;
+  issueHint: string;
+  summary: string;
+  yOffsetExploded: number;
+  accent: string;
+}
+
+const HARDWARE_PARTS: HardwarePart[] = [
   {
-    id: "screen",
-    label: "OLED Display Assembly",
-    tag: "Layer 01 · Front Glass",
-    duration: "~45 mins",
-    warranty: "90-day warranty",
-    summary:
-      "Complete front glass & OLED display replacement with brightness calibration, oleophobic coating, and multi-touch verification.",
-    href: "/screen-replacement",
-    icon: MonitorSmartphone,
+    id: "front-glass",
+    label: "Front Display Assembly",
+    layerTag: "Layer 01",
+    issueHint: "screen",
+    summary: "Tempered cover glass, oleophobic coating, and multi-touch digitizer calibrated to factory brightness.",
+    yOffsetExploded: -112,
+    accent: "#C59B43",
   },
   {
-    id: "camera",
-    label: "Pro Camera Array",
-    tag: "Layer 02 · Optics",
-    duration: "~45 mins",
-    warranty: "90-day warranty",
-    summary:
-      "Precision sapphire lens glass and optical sensor module service eliminating focus jitter, haze, or cracked camera rings.",
-    href: "/repair/mobile-repair",
-    icon: Camera,
+    id: "oled-panel",
+    label: "OLED Panel",
+    layerTag: "Layer 02",
+    issueHint: "display",
+    summary: "High-contrast flexible OLED matrix with color-accuracy verification and sensor alignment.",
+    yOffsetExploded: -80,
+    accent: "#94A3B8",
   },
   {
-    id: "board",
-    label: "Logic Board & Power IC",
-    tag: "Layer 03 · Mainboard",
-    duration: "Pick & Drop Lab",
-    warranty: "90-day warranty",
-    summary:
-      "Microscope-assisted IC diagnostics, ultrasonic water-damage cleaning, and component-level micro-soldering.",
-    href: "/repair/mobile-repair",
-    icon: Cpu,
+    id: "camera-module",
+    label: "Rear Camera Module",
+    layerTag: "Layer 03",
+    issueHint: "camera",
+    summary: "Optical sensor array and sapphire lens assembly inspected for focus stability and dust-free sealing.",
+    yOffsetExploded: -48,
+    accent: "#C59B43",
+  },
+  {
+    id: "motherboard",
+    label: "Motherboard",
+    layerTag: "Layer 04",
+    issueHint: "motherboard",
+    summary: "Multi-layer logic board, power management ICs, and RF shielding serviced under ESD-safe conditions.",
+    yOffsetExploded: -16,
+    accent: "#64748B",
   },
   {
     id: "battery",
-    label: "High-Cycle Battery Cell",
-    tag: "Layer 04 · Power",
-    duration: "~40 mins",
-    warranty: "90-day warranty",
-    summary:
-      "Restores peak endurance and thermal stability with fresh factory-grade adhesive strips and health diagnostics.",
-    href: "/repair/mobile-repair",
-    icon: BatteryCharging,
+    label: "Battery",
+    layerTag: "Layer 05",
+    issueHint: "battery",
+    summary: "High-cycle lithium-ion cell with fresh factory adhesive strips and thermal sensor validation.",
+    yOffsetExploded: 16,
+    accent: "#C59B43",
   },
   {
-    id: "port",
-    label: "Titanium Frame & USB-C",
-    tag: "Layer 05 · Chassis & Port",
-    duration: "~45 mins",
-    warranty: "90-day warranty",
-    summary:
-      "Fixes loose USB-C / Lightning connectors, slow charging, and rear housing restoration.",
-    href: "/repair/mobile-repair",
-    icon: Plug,
+    id: "charging-port",
+    label: "Charging Port",
+    layerTag: "Layer 06",
+    issueHint: "charging",
+    summary: "Precision USB-C / Lightning connector flex assembly tested for fast-charge negotiation and data sync.",
+    yOffsetExploded: 48,
+    accent: "#94A3B8",
+  },
+  {
+    id: "speaker",
+    label: "Speaker Assembly",
+    layerTag: "Layer 07",
+    issueHint: "speaker",
+    summary: "Acoustic chamber and mesh grille cleared or replaced for crisp call clarity and stereo output.",
+    yOffsetExploded: 80,
+    accent: "#64748B",
+  },
+  {
+    id: "rear-housing",
+    label: "Rear Housing",
+    layerTag: "Layer 08",
+    issueHint: "back",
+    summary: "Brushed graphite metallic chassis and rear glass shell providing structural rigidity.",
+    yOffsetExploded: 112,
+    accent: "#94A3B8",
   },
 ];
 
 export function ExplodedPhone3D() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const prefersReduced = useReducedMotion();
-  const [activeId, setActiveId] = useState<string>("screen");
-  const [manualExplode, setManualExplode] = useState<boolean | null>(null);
+  const [selectedId, setSelectedId] = useState<string>("front-glass");
+  const [exploded, setExploded] = useState(true);
+  const [popularModels, setPopularModels] = useState<DeviceModel[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string>("");
+  const [modelPrices, setModelPrices] = useState<DeviceIssuePrice[]>([]);
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start end", "end start"],
-  });
+  useEffect(() => {
+    apiFetch<DeviceModel[]>("/catalog/models?popular_only=true&limit=12")
+      .then((list) => setPopularModels(list))
+      .catch(() => {});
+  }, []);
 
-  // Smoothly explodes in the middle of the scroll, then reassembles at the end
-  const scrollSpread = useTransform(scrollYProgress, [0.1, 0.45, 0.65, 0.92], [0, 1, 1, 0]);
-  const layer1Y = useTransform(scrollSpread, [0, 1], [0, -108]);
-  const layer2Y = useTransform(scrollSpread, [0, 1], [0, -54]);
-  const layer3Y = useTransform(scrollSpread, [0, 1], [0, 0]);
-  const layer4Y = useTransform(scrollSpread, [0, 1], [0, 56]);
-  const layer5Y = useTransform(scrollSpread, [0, 1], [0, 112]);
+  useEffect(() => {
+    if (!selectedSlug) {
+      setModelPrices([]);
+      return;
+    }
+    apiFetch<{ issues: DeviceIssuePrice[] }>(`/catalog/models/${selectedSlug}`)
+      .then((res) => setModelPrices(res.issues || []))
+      .catch(() => setModelPrices([]));
+  }, [selectedSlug]);
 
-  const activePart = COMPONENTS.find((c) => c.id === activeId) || COMPONENTS[0];
-  const ActiveIcon = activePart.icon;
-
-  const getStaticOffset = (idx: number) => {
-    if (manualExplode === false) return 0;
-    const offsets = [-96, -48, 0, 48, 96];
-    return offsets[idx] || 0;
-  };
+  const activePart = HARDWARE_PARTS.find((p) => p.id === selectedId) || HARDWARE_PARTS[0];
+  const matchedIssue = modelPrices.find((i) =>
+    `${i.issue_name} ${i.issue_slug}`.toLowerCase().includes(activePart.issueHint)
+  );
 
   return (
-    <section
-      ref={sectionRef}
-      className="relative overflow-hidden border-y border-slate-200/70 bg-white py-16 lg:py-28"
-    >
+    <section className="border-y border-slate-200/70 bg-white py-16 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-600">
-              Interactive 3D Hardware Architecture
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C59B43]">
+              Interactive Hardware Explorer
             </p>
-            <h2 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-navy-900 sm:text-4xl">
-              Precision Engineering, Inside &amp; Out
+            <h2 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[#0B1F3A] sm:text-4xl">
+              Precision Architecture, Inside &amp; Out
             </h2>
-            <p className="mt-2.5 text-sm text-slate-600 sm:text-base">
-              Scroll to separate the internal layers—or select any module to inspect repair turnaround, warranty, and pricing.
+            <p className="mt-2 text-sm text-slate-600 sm:text-base">
+              Inspect internal smartphone assemblies and select a device model to view real FixSure catalog repair pricing.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setManualExplode((prev) => (prev === null ? false : !prev))}
-            className="inline-flex items-center gap-2 self-start rounded-full border border-navy-900/20 bg-ivory px-4 py-2 text-xs font-semibold text-navy-900 transition hover:border-gold-500 hover:bg-gold-100 sm:self-auto"
-          >
-            <Layers className="h-3.5 w-3.5 text-gold-600" />
-            <span>{manualExplode === false ? "Explode Layers" : "Toggle Assemble"}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setExploded((v) => !v)}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-[#F9F8F6] px-4 text-xs font-semibold text-[#0B1F3A] transition hover:border-[#C59B43]"
+            >
+              {exploded ? <RotateCcw className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
+              <span>{exploded ? "Assemble Device" : "Explode Layers"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="mt-12 grid items-center gap-12 lg:grid-cols-12">
-          {/* Left: 3D Isometric Exploded Hardware Stack */}
-          <div className="min-w-0 lg:col-span-6">
-            <div className="relative mx-auto flex h-[430px] w-full max-w-md items-center justify-center overflow-hidden rounded-3xl bg-[#050D1A] p-6 shadow-2xl sm:h-[470px]">
-              <div className="bg-arch-grid pointer-events-none absolute inset-0 rounded-3xl opacity-60" />
-              <div className="pointer-events-none absolute h-64 w-64 rounded-full bg-gold-500/15 blur-[80px]" />
-
-              <div
-                className="relative flex h-64 w-56 items-center justify-center"
-                style={{ perspective: "1400px", transformStyle: "preserve-3d" }}
-              >
-                {/* Layer 5: Titanium Chassis & USB-C Port */}
-                <motion.button
-                  type="button"
-                  onClick={() => setActiveId("port")}
-                  aria-label="Titanium Frame & USB-C"
-                  style={{
-                    y: prefersReduced || manualExplode !== null ? getStaticOffset(4) : layer5Y,
-                    rotateX: 54,
-                    rotateZ: -28,
-                  }}
-                  animate={
-                    manualExplode !== null ? { y: getStaticOffset(4) } : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 180, damping: 24 }}
-                  className={`absolute h-48 w-32 rounded-[22px] border-2 bg-gradient-to-br from-[#334155] via-[#1E293B] to-[#0F172A] shadow-2xl transition-colors ${
-                    activeId === "port"
-                      ? "border-gold-400 ring-4 ring-gold-500/30"
-                      : "border-slate-500/60 hover:border-gold-400/70"
-                  }`}
-                >
-                  <div className="mx-auto mt-40 h-2 w-8 rounded-full bg-gold-400/80" />
-                </motion.button>
-
-                {/* Layer 4: High-Cycle Lithium Battery */}
-                <motion.button
-                  type="button"
-                  onClick={() => setActiveId("battery")}
-                  aria-label="High-Cycle Battery Cell"
-                  style={{
-                    y: prefersReduced || manualExplode !== null ? getStaticOffset(3) : layer4Y,
-                    rotateX: 54,
-                    rotateZ: -28,
-                  }}
-                  animate={
-                    manualExplode !== null ? { y: getStaticOffset(3) } : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 180, damping: 24 }}
-                  className={`absolute h-32 w-20 translate-x-3 translate-y-2 rounded-xl border-2 bg-gradient-to-br from-[#1E293B] to-[#090D16] p-2 shadow-xl transition-colors ${
-                    activeId === "battery"
-                      ? "border-gold-400 ring-4 ring-gold-500/30"
-                      : "border-slate-600/70 hover:border-gold-400/70"
-                  }`}
-                >
-                  <div className="h-full w-full rounded-lg border border-gold-500/30 bg-black/40 p-1.5 text-left">
-                    <div className="h-1.5 w-6 rounded-full bg-gold-400/80" />
-                    <div className="mt-2 h-1 w-10 rounded-full bg-white/20" />
-                  </div>
-                </motion.button>
-
-                {/* Layer 3: Logic Board & Shielded IC */}
-                <motion.button
-                  type="button"
-                  onClick={() => setActiveId("board")}
-                  aria-label="Logic Board & Power IC"
-                  style={{
-                    y: prefersReduced || manualExplode !== null ? getStaticOffset(2) : layer3Y,
-                    rotateX: 54,
-                    rotateZ: -28,
-                  }}
-                  animate={
-                    manualExplode !== null ? { y: getStaticOffset(2) } : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 180, damping: 24 }}
-                  className={`absolute h-36 w-14 -translate-x-7 rounded-lg border-2 bg-gradient-to-b from-[#0F2A52] to-[#071426] p-1.5 shadow-xl transition-colors ${
-                    activeId === "board"
-                      ? "border-gold-400 ring-4 ring-gold-500/30"
-                      : "border-royal-500/50 hover:border-gold-400/70"
-                  }`}
-                >
-                  <div className="mx-auto mt-2 h-6 w-6 rounded border border-gold-400/60 bg-gold-500/20" />
-                  <div className="mx-auto mt-3 h-8 w-8 rounded border border-white/20 bg-slate-900/90" />
-                </motion.button>
-
-                {/* Layer 2: Pro Camera Array */}
-                <motion.button
-                  type="button"
-                  onClick={() => setActiveId("camera")}
-                  aria-label="Pro Camera Array"
-                  style={{
-                    y: prefersReduced || manualExplode !== null ? getStaticOffset(1) : layer2Y,
-                    rotateX: 54,
-                    rotateZ: -28,
-                  }}
-                  animate={
-                    manualExplode !== null ? { y: getStaticOffset(1) } : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 180, damping: 24 }}
-                  className={`absolute h-16 w-16 -translate-x-6 -translate-y-12 rounded-2xl border-2 bg-gradient-to-br from-[#1E293B] to-[#050D1A] p-2 shadow-xl transition-colors ${
-                    activeId === "camera"
-                      ? "border-gold-400 ring-4 ring-gold-500/30"
-                      : "border-slate-500/70 hover:border-gold-400/70"
-                  }`}
-                >
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <span className="h-5 w-5 rounded-full border border-gold-400/80 bg-[#0A192F]" />
-                    <span className="h-5 w-5 rounded-full border border-gold-400/80 bg-[#0A192F]" />
-                    <span className="h-5 w-5 rounded-full border border-gold-400/80 bg-[#0A192F]" />
-                  </div>
-                </motion.button>
-
-                {/* Layer 1: OLED Display Assembly */}
-                <motion.button
-                  type="button"
-                  onClick={() => setActiveId("screen")}
-                  aria-label="OLED Display Assembly"
-                  style={{
-                    y: prefersReduced || manualExplode !== null ? getStaticOffset(0) : layer1Y,
-                    rotateX: 54,
-                    rotateZ: -28,
-                  }}
-                  animate={
-                    manualExplode !== null ? { y: getStaticOffset(0) } : undefined
-                  }
-                  transition={{ type: "spring", stiffness: 180, damping: 24 }}
-                  className={`absolute h-48 w-32 rounded-[22px] border-2 bg-gradient-to-br from-[#1E4E9A]/90 via-[#0B1F3A]/95 to-[#050D1A]/95 p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-sm transition-colors ${
-                    activeId === "screen"
-                      ? "border-gold-400 ring-4 ring-gold-500/35"
-                      : "border-white/30 hover:border-gold-400/80"
-                  }`}
-                >
-                  <div className="mx-auto h-2 w-10 rounded-full bg-black/90" />
-                  <div className="mt-6 h-24 rounded-xl bg-gradient-to-tr from-white/5 via-gold-400/10 to-white/20" />
-                </motion.button>
+        <div className="mt-10 grid items-center gap-8 lg:grid-cols-12">
+          {/* Interactive Layered Precision Chassis */}
+          <div className="lg:col-span-6">
+            <div className="relative flex min-h-[380px] flex-col items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-[#080F1C] p-6 shadow-xl">
+              <div className="w-full max-w-xs space-y-1.5">
+                {HARDWARE_PARTS.map((part) => {
+                  const isSelected = part.id === selectedId;
+                  return (
+                    <button
+                      key={part.id}
+                      type="button"
+                      onClick={() => setSelectedId(part.id)}
+                      onMouseEnter={() => setSelectedId(part.id)}
+                      aria-pressed={isSelected}
+                      style={{
+                        transform: exploded ? `translateY(${part.yOffsetExploded * 0.08}px)` : "translateY(0px)",
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl border px-4 py-2.5 text-left transition duration-300 focus:outline-none focus:ring-2 focus:ring-[#C59B43] ${
+                        isSelected
+                          ? "border-[#C59B43] bg-[#0B1F3A] text-white shadow-[0_0_20px_rgba(197,155,67,0.22)]"
+                          : "border-white/10 bg-[#111D30]/80 text-slate-300 hover:border-white/30"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: isSelected ? "#C59B43" : part.accent }}
+                        />
+                        <span className="text-xs font-semibold">{part.label}</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">{part.layerTag}</span>
+                    </button>
+                  );
+                })}
               </div>
-
-              <span className="absolute bottom-4 left-4 right-4 text-center text-[11px] font-medium text-slate-400">
-                Click any hardware layer to inspect repair details
-              </span>
             </div>
           </div>
 
-          {/* Right: Component Selector & Spec Card */}
-          <div className="min-w-0 space-y-5 lg:col-span-6">
-            <div className="flex flex-wrap gap-2">
-              {COMPONENTS.map((comp) => {
-                const active = comp.id === activeId;
-                return (
-                  <button
-                    key={comp.id}
-                    type="button"
-                    onClick={() => setActiveId(comp.id)}
-                    className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
-                      active
-                        ? "bg-navy-900 text-gold-400 shadow-md"
-                        : "border border-slate-200 bg-ivory text-navy-900 hover:border-gold-500"
-                    }`}
-                  >
-                    {comp.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <motion.div
-              key={activePart.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="rounded-3xl border border-slate-200 bg-ivory p-7 shadow-card sm:p-8"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-gold-400">
-                  <ActiveIcon className="h-6 w-6" />
-                </div>
-                <span className="rounded-full bg-gold-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-navy-900">
-                  {activePart.tag}
-                </span>
-              </div>
-
-              <h3 className="mt-5 font-display text-2xl font-bold text-navy-900">
+          {/* Selected Component Inspector + Live Catalog Pricing */}
+          <div className="space-y-5 lg:col-span-6">
+            <div className="rounded-3xl border border-slate-200 bg-[#F9F8F6] p-6 sm:p-8">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#C59B43]">
+                {activePart.layerTag} · Hardware Module
+              </p>
+              <h3 className="mt-1 font-display text-2xl font-bold text-[#0B1F3A]">
                 {activePart.label}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 {activePart.summary}
               </p>
 
-              <div className="mt-6 flex flex-wrap gap-3 text-xs font-semibold text-navy-900">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 shadow-sm">
-                  <Clock className="h-3.5 w-3.5 text-gold-600" />
-                  {activePart.duration}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 shadow-sm">
-                  <ShieldCheck className="h-3.5 w-3.5 text-gold-600" />
-                  {activePart.warranty}
-                </span>
+              <div className="mt-6 border-t border-slate-200 pt-5">
+                <label className="mb-1.5 block text-xs font-semibold text-[#0B1F3A]">
+                  Check Live Repair Price for a Specific Device
+                </label>
+                <select
+                  value={selectedSlug}
+                  onChange={(e) => setSelectedSlug(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-[#0B1F3A] focus:border-[#C59B43] focus:outline-none"
+                >
+                  <option value="">Select a device model to view real catalog pricing...</option>
+                  {popularModels.map((m) => (
+                    <option key={m.id} value={m.slug}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+
+                {selectedSlug && (
+                  <div className="mt-3 rounded-xl border border-[#C59B43]/30 bg-white p-3.5 text-xs">
+                    {matchedIssue ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-[#0B1F3A]">{matchedIssue.issue_name}</p>
+                          <p className="text-slate-500">
+                            Warranty: {matchedIssue.warranty_days} days · Est. {matchedIssue.estimated_duration_mins} mins
+                          </p>
+                        </div>
+                        <span className="text-base font-extrabold text-[#0B1F3A]">
+                          {formatINR(matchedIssue.sale_price_inr)}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-slate-500">
+                        Select this model in the full booking flow to see all available repair services.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="mt-7">
+              <div className="mt-6">
                 <Link
-                  href={activePart.href}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-navy-900 px-6 text-sm font-semibold text-white transition hover:bg-royal-700"
+                  href={selectedSlug ? `/brand-issues/${selectedSlug}` : "/repair/mobile-repair"}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#0B1F3A] px-6 text-xs font-bold text-[#C59B43] transition hover:bg-[#163E7A]"
                 >
-                  <span>Explore {activePart.label}</span>
-                  <ArrowRight className="h-4 w-4 text-gold-400" />
+                  <span>{selectedSlug ? "Book This Device Repair" : "Explore All Repair Services"}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </div>

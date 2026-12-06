@@ -9,27 +9,34 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import SessionLocal
 from app.models import ApiTelemetryLog, ErrorEvent
-from app.routers import admin, analytics, auth, bookings, catalog, command_center, content, control_center, customer, enquiries, locations, management, support, technician
+from app.routers import analytics, auth, bookings, catalog, command_center, content, control_center, customer, enquiries, locations, management, support, technician
 
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
-    openapi_url="/api/openapi.json",
+    docs_url=None if settings.is_hosted else "/api/docs",
+    redoc_url=None if settings.is_hosted else "/api/redoc",
+    openapi_url=None if settings.is_hosted else "/api/openapi.json",
 )
 
-allowed_origins = [settings.frontend_origin, "http://127.0.0.1:3000", "http://localhost:3000"]
+allowed_origins = [
+    settings.frontend_origin,
+    "https://fixsure-zeta.vercel.app",
+    "https://fixsure.in",
+    "https://www.fixsure.in",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+]
 if os.environ.get("VERCEL_URL"):
     allowed_origins.append(f"https://{os.environ['VERCEL_URL']}")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_origin_regex=r"https://fixsure(-[a-z0-9-]+)?\.vercel\.app",
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-FixSure-CSRF", "X-Correlation-ID"],
 )
 
 
@@ -45,7 +52,6 @@ app.include_router(locations.router, prefix=API_PREFIX)
 app.include_router(bookings.router, prefix=API_PREFIX)
 app.include_router(customer.router, prefix=API_PREFIX)
 app.include_router(technician.router, prefix=API_PREFIX)
-app.include_router(admin.router, prefix=API_PREFIX)
 app.include_router(content.router, prefix=API_PREFIX)
 app.include_router(enquiries.router, prefix=API_PREFIX)
 app.include_router(management.router, prefix=API_PREFIX)
@@ -85,6 +91,8 @@ async def telemetry_and_error_middleware(request: Request, call_next):
         except Exception:
             pass
         response.headers["X-Correlation-ID"] = corr_id
+        if any(p in path for p in ("/auth", "/management", "/customer", "/bookings", "/support")):
+            response.headers["Cache-Control"] = "no-store"
         return response
     except Exception as exc:
         latency_ms = int((time.perf_counter() - start) * 1000)

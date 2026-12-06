@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import BlogPost, SiteSetting, SupportRequest
 from app.schemas import SupportRequestIn
+from app.security import enforce_db_rate_limit
 
 router = APIRouter(prefix="/content", tags=["Content & Configuration"])
 
@@ -25,11 +26,29 @@ DEFAULT_FEATURE_FLAGS = {
 }
 
 
+DEFAULT_HOMEPAGE_MEDIA = {
+    "hero_poster_url": "/media/fixsure-hero-poster.webp",
+    "hero_video_desktop_url": "/media/fixsure-hero-cinematic-desktop.mp4",
+    "hero_video_mobile_url": "/media/fixsure-hero-cinematic-mobile.mp4",
+    "hero_video_webm_url": "/media/fixsure-hero-cinematic.webm",
+    "hero_autoplay": True,
+    "brand_film_enabled": True,
+    "brand_film_url": "/media/fixsure-brand-film-60s.mp4",
+    "brand_film_thumbnail_url": "/media/fixsure-brand-film-thumbnail.webp",
+    "brand_film_vtt_url": "/media/fixsure-brand-film-en.vtt",
+    "brand_film_heading": "From Broken to Better.",
+    "brand_film_description": "Discover how FixSure brings professional device repair directly to your doorstep.",
+    "brand_film_cta_text": "Book My Repair",
+    "brand_film_placement": "after_brands",
+}
+
+
 @router.get("/config")
 def get_public_config(db: Session = Depends(get_db)):
     rows = db.scalars(select(SiteSetting)).all()
     data = {r.key: r.value_json for r in rows}
     flags = {**DEFAULT_FEATURE_FLAGS, **(data.get("feature_flags") or {})}
+    media = {**DEFAULT_HOMEPAGE_MEDIA, **(data.get("homepage_media") or {})}
     return {
         "company": data.get("company", {}),
         "testimonials": data.get("testimonials", {"enabled": False, "items": []}),
@@ -40,6 +59,7 @@ def get_public_config(db: Session = Depends(get_db)):
         "seo": data.get("seo", {}),
         "sections": data.get("sections", {}),
         "feature_flags": flags,
+        "homepage_media": media,
     }
 
 
@@ -60,6 +80,7 @@ def get_blog(slug: str, db: Session = Depends(get_db)):
 
 @router.post("/contact", status_code=status.HTTP_201_CREATED)
 def submit_contact(payload: SupportRequestIn, db: Session = Depends(get_db)):
+    enforce_db_rate_limit(db, "/api/v1/content/contact", max_requests=15, window_seconds=60)
     flag_row = db.scalar(select(SiteSetting).where(SiteSetting.key == "feature_flags"))
     flags = {**DEFAULT_FEATURE_FLAGS, **(flag_row.value_json if flag_row and isinstance(flag_row.value_json, dict) else {})}
     if not flags.get("guest_enquiries", True):

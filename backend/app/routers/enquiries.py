@@ -11,7 +11,7 @@ from app.config import settings
 from app.database import get_db
 from app.email_service import send_enquiry_customer_ack_email, send_enquiry_owner_notification_email
 from app.models import AdminNotification, Enquiry, User
-from app.security import get_current_user_optional, normalize_email, utcnow
+from app.security import enforce_db_rate_limit, get_current_user_optional, normalize_email, utcnow
 
 router = APIRouter(prefix="/enquiries", tags=["Public Enquiries"])
 
@@ -39,6 +39,7 @@ def submit_public_enquiry(
     # Honeypot spam check
     if payload.website_url and payload.website_url.strip():
         raise HTTPException(status_code=400, detail="Invalid submission.")
+    enforce_db_rate_limit(db, "/api/v1/enquiries", max_requests=15, window_seconds=60)
     if not payload.privacy_consent:
         raise HTTPException(status_code=422, detail="Please accept the Privacy Policy consent to submit your enquiry.")
 
