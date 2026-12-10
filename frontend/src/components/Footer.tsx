@@ -79,7 +79,7 @@ export function Footer() {
                 const officeAddress =
                   company.office_address ||
                   "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083";
-                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(officeAddress)}`;
+                const mapsUrl = "https://maps.app.goo.gl/gywZUDJ9Cr32GmWa6";
                 return (
                   <a
                     href={mapsUrl}

@@ -71,7 +71,7 @@ export default function ContactPage() {
                     "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083";
                   return (
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`}
+                      href="https://maps.app.goo.gl/gywZUDJ9Cr32GmWa6"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-1 block text-sm text-slate-600 underline-offset-4 hover:text-royal-700 hover:underline"
