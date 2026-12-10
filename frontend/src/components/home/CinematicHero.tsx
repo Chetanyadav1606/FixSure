@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import {
   ArrowRight,
   CheckCircle2,
@@ -11,21 +11,44 @@ import {
   Pause,
   Play,
   Search,
+  Sparkles,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
+import { useAnimationMode } from "@/lib/motion";
 import type { DeviceModel } from "@/lib/types";
 
 export function CinematicHero() {
   const router = useRouter();
-  const prefersReduced = useReducedMotion();
   const { selectedCity, setCityModalOpen, siteConfig } = useFixSure();
+  const { mode, userDisabled, toggleUserMotion } = useAnimationMode(siteConfig);
   const [heroQuery, setHeroQuery] = useState("");
   const [heroResults, setHeroResults] = useState<DeviceModel[]>([]);
   const [videoAvailable, setVideoAvailable] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+
+  // Desktop-only cursor-reactive 3D stage (MotionValue + Spring -> zero React rerenders)
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const smoothX = useSpring(mouseX, { stiffness: 120, damping: 20 });
+  const smoothY = useSpring(mouseY, { stiffness: 120, damping: 20 });
+  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-8, 8]);
+  const rotateX = useTransform(smoothY, [-0.5, 0.5], [6, -6]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (mode !== "cinematic") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
+  const handleMouseLeave = () => {
+    mouseX.set(0);
+    mouseY.set(0);
+  };
 
   const media = siteConfig?.homepage_media;
   const wx = siteConfig?.website_experience;
@@ -41,7 +64,7 @@ export function CinematicHero() {
   const saveData =
     typeof navigator !== "undefined" &&
     Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
-  const animationsEnabled = wx?.animations_enabled !== false && !prefersReduced;
+  const animationsEnabled = mode !== "essential";
   const autoplayAllowed = media?.hero_autoplay !== false && animationsEnabled && !saveData && hasRealHeroVideo;
 
   useEffect(() => {
@@ -106,11 +129,27 @@ export function CinematicHero() {
   return (
     <section
       ref={sectionRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
       className="relative overflow-hidden bg-[#080F1C] text-white"
     >
-      {/* Right-aligned cinematic media backdrop blended seamlessly into midnight navy */}
-      <div className="pointer-events-none absolute inset-0 lg:left-1/3" aria-hidden="true">
-        {videoAvailable && autoplayAllowed ? (
+      {/* Subtle Engineering Grid & Studio Ambient Lighting */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(197,155,67,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(197,155,67,0.35) 1px, transparent 1px)",
+          backgroundSize: "56px 56px",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 top-10 h-[420px] w-[420px] rounded-full bg-[#C59B43]/12 blur-[120px]"
+      />
+      {/* Right-aligned cinematic video backdrop when custom video is configured */}
+      {videoAvailable && autoplayAllowed && (
+        <div className="pointer-events-none absolute inset-0 lg:left-1/3" aria-hidden="true">
           <video
             ref={videoRef}
             autoPlay
@@ -126,17 +165,10 @@ export function CinematicHero() {
             <source src={heroWebm} type="video/webm" />
             <source src={heroDesktopMp4} type="video/mp4" />
           </video>
-        ) : (
-          <img
-            src={heroPoster}
-            alt=""
-            className="h-full w-full object-cover object-center opacity-85"
-          />
-        )}
-        {/* Left-to-right & bottom gradient blend so text stays crisp */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#080F1C] via-[#080F1C]/85 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080F1C] via-transparent to-[#080F1C]/60" />
-      </div>
+          <div className="absolute inset-0 bg-gradient-to-r from-[#080F1C] via-[#080F1C]/85 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#080F1C] via-transparent to-[#080F1C]/60" />
+        </div>
+      )}
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-24">
         {/* Left Editorial Column */}
@@ -247,19 +279,56 @@ export function CinematicHero() {
           </div>
         </motion.div>
 
-        {/* Right Visual Breathing Room + Accessible Video Playback Toggle */}
-        <div className="relative flex min-h-[220px] items-end justify-end lg:col-span-5 lg:min-h-[380px]">
-          {videoAvailable && autoplayAllowed && (
+        {/* Right Living 3D-Perspective Product Stage + Controls */}
+        <div className="relative flex min-h-[260px] flex-col items-center justify-center lg:col-span-5 lg:min-h-[400px]">
+          <motion.div
+            style={
+              mode === "cinematic"
+                ? { rotateX, rotateY, transformPerspective: 1100 }
+                : undefined
+            }
+            animate={
+              animationsEnabled
+                ? { y: [0, -8, 0] }
+                : undefined
+            }
+            transition={
+              animationsEnabled
+                ? { duration: 5.5, repeat: Infinity, ease: "easeInOut" }
+                : undefined
+            }
+            className="relative flex h-64 w-64 items-center justify-center sm:h-80 sm:w-80 lg:h-[360px] lg:w-[360px]"
+          >
+            <img
+              src="/devices/phone-restored.webp"
+              alt="Restored flagship smartphone"
+              className="h-full w-full object-contain mix-blend-lighten drop-shadow-[0_24px_48px_rgba(0,0,0,0.65)] [mask-image:radial-gradient(closest-side,black_55%,transparent_98%)]"
+            />
+          </motion.div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2 self-end">
             <button
               type="button"
-              onClick={togglePlay}
-              aria-label={isPlaying ? "Pause background hero video" : "Play background hero video"}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition hover:border-[#C59B43]"
+              onClick={toggleUserMotion}
+              aria-pressed={userDisabled}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-[#C59B43] hover:text-white"
             >
-              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              <span>{isPlaying ? "Pause Video" : "Play Video"}</span>
+              <Sparkles className="h-3 w-3 text-[#C59B43]" />
+              <span>{userDisabled ? "Motion: Essential" : `Motion: ${mode === "cinematic" ? "Cinematic" : "Balanced"}`}</span>
             </button>
-          )}
+
+            {videoAvailable && autoplayAllowed && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? "Pause background hero video" : "Play background hero video"}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition hover:border-[#C59B43]"
+              >
+                {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                <span>{isPlaying ? "Pause Video" : "Play Video"}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </section>

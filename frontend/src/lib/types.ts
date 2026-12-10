@@ -224,6 +224,10 @@ export interface SiteConfig {
     }>;
   };
   website_experience?: {
+    intro_enabled?: boolean;
+    intro_duration_ms?: number;
+    intro_frequency?: "once_per_session" | "always" | "off";
+    emergency_disable_all?: boolean;
     hero_eyebrow?: string;
     hero_headline_primary?: string;
     hero_headline_accent?: string;

@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { motion, useScroll, useTransform } from "framer-motion";
+import { useAnimationMode } from "@/lib/motion";
 import {
   ArrowRight,
   BatteryCharging,
@@ -118,9 +119,17 @@ const HARDWARE_COMPONENTS: ExplorerComponent[] = [
   },
 ];
 
+const SCROLL_STAGES = [
+  { range: "0–20%", title: "Every device has a story.", desc: "A flagship smartphone enters our ESD-safe diagnostic bench." },
+  { range: "20–40%", title: "We look beyond the surface.", desc: "Damaged front glass separates cleanly to expose internal modules." },
+  { range: "40–60%", title: "Precision in every component.", desc: "OLED, camera optics, logic board, battery, and flex assemblies inspected." },
+  { range: "60–80%", title: "Professional care. Intelligent solutions.", desc: "Damaged parts are replaced with calibrated OEM-grade components." },
+  { range: "80–100%", title: "Engineered to restore.", desc: "Components reassemble and pass full multi-point verification." },
+];
+
 export function ExplodedPhone3D() {
   const { siteConfig } = useFixSure();
-  const prefersReduced = useReducedMotion();
+  const { mode } = useAnimationMode(siteConfig);
   const wx = siteConfig?.website_experience;
   const explorerCfg = wx?.hardware_explorer;
 
@@ -163,7 +172,7 @@ export function ExplodedPhone3D() {
   if (explorerCfg?.enabled === false) return null;
 
   const ActiveIcon = selected.icon;
-  const animationsEnabled = wx?.animations_enabled !== false && !prefersReduced;
+  const animationsEnabled = mode !== "essential";
 
   return (
     <section
@@ -175,14 +184,14 @@ export function ExplodedPhone3D() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#C59B43]">
-              {explorerCfg?.eyebrow || "EXPLORE YOUR DEVICE"}
+              {explorerCfg?.eyebrow || "PRECISION IN EVERY COMPONENT."}
             </p>
             <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B1F3A] sm:text-4xl">
-              {explorerCfg?.heading || "Precision Hardware Explorer"}
+              {explorerCfg?.heading || "Engineered to Restore."}
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
               {explorerCfg?.description ||
-                "Inspect internal smartphone components, common failure symptoms, and applicable FixSure repair services."}
+                "Scroll through the disassembly sequence or select any internal component to inspect symptoms and FixSure repair coverage."}
             </p>
           </div>
 
@@ -197,8 +206,8 @@ export function ExplodedPhone3D() {
         </div>
 
         <div className="mt-10 grid items-center gap-8 lg:grid-cols-12">
-          {/* Interactive Internal Smartphone Hardware Stage */}
-          <div className="lg:col-span-5">
+          {/* Interactive Internal Smartphone Hardware Stage (Sticky on Desktop) */}
+          <div className="lg:sticky lg:top-24 lg:col-span-5">
             <motion.div
               style={animationsEnabled ? { rotateY: phoneRotateY, transformPerspective: 1100 } : undefined}
               className="relative mx-auto flex h-[460px] w-full max-w-[340px] items-center justify-center rounded-3xl bg-[#080F1C] p-6 shadow-2xl"
@@ -372,6 +381,21 @@ export function ExplodedPhone3D() {
               </div>
             </div>
           </div>
+        </div>
+        {/* 5-Stage Scroll-Driven Disassembly Narrative */}
+        <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {SCROLL_STAGES.map((st) => (
+            <div
+              key={st.range}
+              className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C59B43]">
+                {st.range}
+              </span>
+              <h3 className="mt-1 font-display text-sm font-bold text-[#0B1F3A]">{st.title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">{st.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
     </section>

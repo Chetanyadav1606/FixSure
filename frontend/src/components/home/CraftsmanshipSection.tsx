@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, Building2, MessageCircle, Phone, ShieldCheck, Sparkles, Wrench } from "lucide-react";
+import { useFixSure } from "@/context/FixSureContext";
+import { useAnimationMode } from "@/lib/motion";
 
 const JOURNEY_STEPS = [
   { step: "01", title: "Select Your Device", desc: "Choose brand and exact model in seconds." },
@@ -15,20 +17,37 @@ const JOURNEY_STEPS = [
 ];
 
 export function CraftsmanshipSection() {
+  const { siteConfig } = useFixSure();
+  const { mode } = useAnimationMode(siteConfig);
+  const journeyRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: journeyRef,
+    offset: ["start 85%", "end 55%"],
+  });
+  const routeScaleX = useTransform(scrollYProgress, [0, 1], [0.05, 1]);
+
   return (
     <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-24">
-      {/* 5-Stage Doorstep Journey */}
-      <div className="rounded-3xl bg-navy-900 p-8 text-white shadow-2xl sm:p-10">
+      {/* 6-Stage Doorstep Journey with Scroll-Drawn Golden Route */}
+      <div ref={journeyRef} className="rounded-3xl bg-navy-900 p-8 text-white shadow-2xl sm:p-10">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-400">
-            The FixSure Journey
+            How FixSure Works
           </p>
           <h2 className="mt-1.5 font-display text-2xl font-bold sm:text-3xl">
-            Five Seamless Steps from Cracked to Restored
+            Six Seamless Steps from Cracked to Restored
           </h2>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {/* Continuous Scroll-Driven Golden Route (Desktop) */}
+        <div className="mt-8 hidden h-0.5 w-full overflow-hidden rounded-full bg-white/10 lg:block" aria-hidden="true">
+          <motion.div
+            style={mode !== "essential" ? { scaleX: routeScaleX, transformOrigin: "left" } : undefined}
+            className="h-full w-full bg-gradient-to-r from-[#C59B43]/60 via-[#C59B43] to-[#FDE68A]"
+          />
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           {JOURNEY_STEPS.map((item, idx) => (
             <motion.div
               key={item.step}
@@ -164,25 +183,47 @@ export function CraftsmanshipSection() {
         </div>
       </div>
 
-      {/* Section H — Final Brand Call To Action */}
-      <div className="mt-10 rounded-3xl bg-[#080F1C] px-6 py-10 text-center text-white shadow-2xl sm:px-10 sm:py-14">
-        <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#C59B43]">
-          FIXSURE — YOUR RELIABLE FIX
-        </p>
-        <h2 className="mx-auto mt-3 max-w-2xl font-display text-2xl font-bold tracking-tight sm:text-4xl">
-          Ready to Restore Your Device at Your Doorstep?
-        </h2>
-        <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">
-          Select your device model, view transparent pricing, and schedule a verified technician visit.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/repair/mobile-repair"
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-7 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8ae56] active:scale-[0.98]"
-          >
-            <span>Book My Repair</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+      {/* Section H — Final Cinematic Brand Experience */}
+      <div className="relative mt-10 overflow-hidden rounded-3xl bg-[#080F1C] px-6 py-12 text-white shadow-2xl sm:px-10 sm:py-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[#C59B43]/15 blur-[100px]"
+        />
+        <div className="relative z-10 grid items-center gap-8 md:grid-cols-12">
+          <div className="text-center md:col-span-7 md:text-left">
+            <img
+              src="/brand/fixsure-logo-inverse.png"
+              alt="FixSure"
+              className="mx-auto h-9 w-auto object-contain md:mx-0"
+            />
+            <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.26em] text-[#C59B43]">
+              YOUR RELIABLE FIX
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-4xl">
+              Life Happens. FixSure Fixes.
+            </h2>
+            <p className="mt-3 max-w-xl text-sm text-slate-300">
+              Select your device model, view transparent INR pricing, and schedule a verified technician visit at your doorstep.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3 md:justify-start">
+              <Link
+                href="/repair/mobile-repair"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-7 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8ae56] active:scale-[0.98]"
+              >
+                <span>Book My Repair</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+          <div className="flex items-center justify-center md:col-span-5">
+            <motion.img
+              src="/devices/phone-restored.webp"
+              alt="Restored flagship smartphone"
+              animate={mode !== "essential" ? { y: [0, -8, 0] } : undefined}
+              transition={mode !== "essential" ? { duration: 5, repeat: Infinity, ease: "easeInOut" } : undefined}
+              className="h-56 w-auto object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_55%,transparent_98%)] sm:h-64"
+            />
+          </div>
         </div>
       </div>
     </section>

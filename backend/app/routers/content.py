@@ -68,6 +68,10 @@ DEFAULT_INTERACTIVE_REPAIR = {
 }
 
 DEFAULT_WEBSITE_EXPERIENCE = {
+    "intro_enabled": True,
+    "intro_duration_ms": 2400,
+    "intro_frequency": "once_per_session",
+    "emergency_disable_all": False,
     "hero_eyebrow": "PRECISION. CONVENIENCE. CARE.",
     "hero_headline_primary": "Life doesn't stop when your phone breaks.",
     "hero_headline_accent": "Neither do we.",

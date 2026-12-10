@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
+import { CinematicOpening } from "@/components/home/CinematicOpening";
 import { CinematicHero } from "@/components/home/CinematicHero";
 import { BentoDeviceShowcase } from "@/components/home/BentoDeviceShowcase";
 import type { Brand, Category } from "@/lib/types";
@@ -99,5 +100,10 @@ export default function HomePage() {
     ),
   };
 
-  return <div>{order.filter((key) => isVisible(key) && sectionMap[key]).map((key) => sectionMap[key])}</div>;
+  return (
+    <div>
+      <CinematicOpening />
+      {order.filter((key) => isVisible(key) && sectionMap[key]).map((key) => sectionMap[key])}
+    </div>
+  );
 }

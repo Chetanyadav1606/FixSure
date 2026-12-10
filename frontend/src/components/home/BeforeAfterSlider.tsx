@@ -348,11 +348,17 @@ export function BeforeAfterSlider() {
               </span>
             </div>
 
-            {/* GPU-Composited Divider & 48px Touch Handle */}
+            {/* GPU-Composited Divider, Optical Scan Beam & 48px Touch Handle */}
             <div
               style={{ transform: "translate3d(var(--slider-px, 240px), 0, 0)" }}
               className="pointer-events-none absolute bottom-0 left-0 top-0 z-20 w-0.5 -ml-[1px] bg-[#C59B43] will-change-transform"
             >
+              {isRestoring && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-4 w-8 bg-gradient-to-r from-transparent via-[#C59B43]/45 to-transparent"
+                />
+              )}
               <div
                 role="slider"
                 tabIndex={0}
