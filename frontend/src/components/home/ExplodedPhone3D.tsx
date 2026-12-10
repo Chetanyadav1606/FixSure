@@ -147,8 +147,10 @@ export function ExplodedPhone3D() {
 
   // Scroll-driven GPU transforms (no React state updates on scroll)
   const phoneRotateY = useTransform(scrollYProgress, [0.1, 0.5, 0.9], [-8, 4, -4]);
-  const displayTranslateY = useTransform(scrollYProgress, [0.15, 0.5, 0.85], [0, -18, 0]);
-  const rearTranslateY = useTransform(scrollYProgress, [0.15, 0.5, 0.85], [0, 18, 0]);
+  const stageScale = useTransform(scrollYProgress, [0.05, 0.5, 0.95], [0.94, 1.04, 0.98]);
+  const damagedOpacity = useTransform(scrollYProgress, [0.08, 0.25, 0.38], [1, 1, 0]);
+  const explodedOpacity = useTransform(scrollYProgress, [0.22, 0.42, 0.68, 0.82], [0, 1, 1, 0]);
+  const restoredOpacity = useTransform(scrollYProgress, [0.7, 0.86, 1], [0, 1, 1]);
 
   useEffect(() => {
     apiFetch<Array<{ name: string; slug: string; description?: string; warranty_days: number }>>("/catalog/issues")
@@ -209,68 +211,38 @@ export function ExplodedPhone3D() {
           {/* Interactive Internal Smartphone Hardware Stage (Sticky on Desktop) */}
           <div className="lg:sticky lg:top-24 lg:col-span-5">
             <motion.div
-              style={animationsEnabled ? { rotateY: phoneRotateY, transformPerspective: 1100 } : undefined}
-              className="relative mx-auto flex h-[460px] w-full max-w-[340px] items-center justify-center rounded-3xl bg-[#080F1C] p-6 shadow-2xl"
+              style={animationsEnabled ? { rotateY: phoneRotateY, scale: stageScale, transformPerspective: 1100 } : undefined}
+              className="relative mx-auto flex h-[480px] w-full max-w-[380px] items-center justify-center overflow-hidden rounded-3xl bg-[#080F1C] p-4 shadow-2xl"
             >
-              {/* Layered Internal Smartphone Schematic */}
-              <motion.svg
-                viewBox="0 0 240 420"
-                className="h-full w-auto"
-                fill="none"
-                aria-hidden="true"
-              >
-                {/* Rear Glass / Titanium Chassis */}
-                <motion.g
-                  style={animationsEnabled && exploded ? { y: rearTranslateY } : undefined}
-                >
-                  <rect x="26" y="20" width="188" height="380" rx="34" fill="#0B1F3A" stroke="#334155" strokeWidth="2" />
-                  <rect x="36" y="30" width="168" height="360" rx="26" fill="#0E1729" stroke="#1E3A5F" strokeWidth="1.2" />
-                  {/* Wireless Charging Coil Ring */}
-                  <circle cx="120" cy="225" r="34" stroke="#334155" strokeWidth="2" strokeDasharray="4 4" />
-                </motion.g>
-
-                {/* Camera Array Housing */}
-                <rect x="44" y="40" width="64" height="66" rx="16" fill="#111D30" stroke="#C59B43" strokeOpacity="0.6" strokeWidth="1.5" />
-                <circle cx="64" cy="60" r="10" fill="#080F1C" stroke="#94A3B8" strokeWidth="1.5" />
-                <circle cx="64" cy="86" r="10" fill="#080F1C" stroke="#94A3B8" strokeWidth="1.5" />
-                <circle cx="88" cy="73" r="9" fill="#080F1C" stroke="#C59B43" strokeWidth="1.5" />
-
-                {/* Logic Board / Motherboard */}
-                <path
-                  d="M46 116 H112 V198 H88 V215 H46 Z"
-                  fill="#13294B"
-                  stroke="#60A5FA"
-                  strokeOpacity="0.45"
-                  strokeWidth="1.4"
+              {/* Photorealistic Scroll-Driven Layers (Damaged -> Exploded Hardware -> Restored) */}
+              {animationsEnabled && exploded ? (
+                <>
+                  <motion.img
+                    src="/devices/phone-damaged.webp"
+                    alt="Damaged smartphone display"
+                    style={{ opacity: damagedOpacity }}
+                    className="absolute inset-4 h-[calc(100%-2rem)] w-[calc(100%-2rem)] object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+                  />
+                  <motion.img
+                    src="/devices/phone-exploded-studio.jpg"
+                    alt="Exploded smartphone internal hardware"
+                    style={{ opacity: explodedOpacity }}
+                    className="absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_66%,transparent_98%)]"
+                  />
+                  <motion.img
+                    src="/devices/phone-restored.webp"
+                    alt="Restored smartphone display"
+                    style={{ opacity: restoredOpacity }}
+                    className="absolute inset-4 h-[calc(100%-2rem)] w-[calc(100%-2rem)] object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+                  />
+                </>
+              ) : (
+                <img
+                  src={exploded ? "/devices/phone-exploded-studio.jpg" : "/devices/phone-restored.webp"}
+                  alt={exploded ? "Exploded smartphone internal hardware" : "Restored smartphone display"}
+                  className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_64%,transparent_98%)]"
                 />
-                <rect x="56" y="130" width="26" height="24" rx="4" fill="#080F1C" stroke="#C59B43" strokeOpacity="0.7" strokeWidth="1" />
-                <rect x="56" y="164" width="20" height="16" rx="3" fill="#080F1C" stroke="#64748B" strokeWidth="1" />
-
-                {/* L-Shaped Lithium-Ion Battery */}
-                <rect x="104" y="140" width="88" height="148" rx="10" fill="#102542" stroke="#C59B43" strokeOpacity="0.55" strokeWidth="1.5" />
-                <text x="148" y="212" textAnchor="middle" fill="#94A3B8" fontSize="9" fontWeight="700" letterSpacing="1.5">
-                  BATTERY
-                </text>
-
-                {/* Lower Speaker Acoustic Chamber */}
-                <rect x="48" y="302" width="52" height="36" rx="8" fill="#111D30" stroke="#64748B" strokeWidth="1.3" />
-
-                {/* Charging Port Flex */}
-                <rect x="104" y="346" width="32" height="28" rx="6" fill="#111D30" stroke="#C59B43" strokeOpacity="0.65" strokeWidth="1.4" />
-
-                {/* Subtle Display Assembly Rim */}
-                <motion.rect
-                  style={animationsEnabled && exploded ? { y: displayTranslateY } : undefined}
-                  x="30"
-                  y="24"
-                  width="180"
-                  height="372"
-                  rx="30"
-                  stroke="#C59B43"
-                  strokeOpacity="0.35"
-                  strokeWidth="1.5"
-                />
-              </motion.svg>
+              )}
 
               {/* Accurately Positioned Interactive Hardware Hotspots */}
               {HARDWARE_COMPONENTS.map((comp) => {

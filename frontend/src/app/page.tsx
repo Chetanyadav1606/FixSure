@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
 import { CinematicOpening } from "@/components/home/CinematicOpening";
+import { GoldenCircuitProgress } from "@/components/home/GoldenCircuitProgress";
 import { CinematicHero } from "@/components/home/CinematicHero";
 import { BentoDeviceShowcase } from "@/components/home/BentoDeviceShowcase";
 import type { Brand, Category } from "@/lib/types";
@@ -103,6 +104,7 @@ export default function HomePage() {
   return (
     <div>
       <CinematicOpening />
+      <GoldenCircuitProgress />
       {order.filter((key) => isVisible(key) && sectionMap[key]).map((key) => sectionMap[key])}
     </div>
   );

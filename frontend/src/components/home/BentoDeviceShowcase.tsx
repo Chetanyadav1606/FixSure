@@ -44,10 +44,12 @@ function BentoTiltCard({
 }
 
 export function BentoDeviceShowcase({ categories }: { categories: Category[] }) {
+  const [focusedSlug, setFocusedSlug] = useState<string>("mobile-repair");
   const mobile = categories.find((c) => c.slug === "mobile-repair");
   const macbook = categories.find((c) => c.slug === "macbook-repair");
   const tablet = categories.find((c) => c.slug === "tablet-repair");
   const watch = categories.find((c) => c.slug === "smartwatch-repair");
+  const activeCat = categories.find((c) => c.slug === focusedSlug) || mobile || categories[0];
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-24">
@@ -69,14 +71,45 @@ export function BentoDeviceShowcase({ categories }: { categories: Category[] }) 
         </Link>
       </div>
 
+      {/* Interactive Category Showroom Spotlight Bar */}
+      {categories.length > 0 && activeCat && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setFocusedSlug(cat.slug)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeCat.slug === cat.slug
+                    ? "bg-[#0B1F3A] text-white"
+                    : "bg-[#F9F8F6] text-[#0B1F3A] hover:bg-slate-200/70"
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+          <Link
+            href={`/repair/${activeCat.slug}`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#C59B43] px-4 py-1.5 text-xs font-bold text-[#080F1C] transition hover:bg-[#d8ae56]"
+          >
+            <span>Book {activeCat.name} Repair</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
       {/* Asymmetric Cinematic Bento Grid */}
-      <div className="mt-9 grid grid-cols-1 gap-5 md:grid-cols-12">
+      <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-12">
         {/* 1. Mobile Phone — Dominant Obsidian & Bronze Studio Composition */}
         {mobile && (
           <BentoTiltCard className="min-w-0 md:col-span-6 lg:col-span-5">
             <Link
               href={`/repair/${mobile.slug}`}
-              className="group relative flex h-full min-h-[440px] flex-col justify-between overflow-hidden rounded-3xl bg-[#05070B] p-7 text-white shadow-2xl"
+              className={`group relative flex h-full min-h-[440px] flex-col justify-between overflow-hidden rounded-3xl bg-[#05070B] p-7 text-white shadow-2xl transition ${
+                activeCat?.slug === mobile.slug ? "ring-2 ring-[#C59B43]" : ""
+              }`}
             >
               {/* Warm Bronze Studio Rim Glow */}
               <div

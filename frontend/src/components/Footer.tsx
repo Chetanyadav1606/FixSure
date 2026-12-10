@@ -4,9 +4,11 @@ import React from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { useFixSure } from "@/context/FixSureContext";
+import { useAnimationMode } from "@/lib/motion";
 
 export function Footer() {
   const { cities, siteConfig } = useFixSure();
+  const { userDisabled, toggleUserMotion } = useAnimationMode(siteConfig);
   const company = siteConfig?.company || {};
 
   return (
@@ -108,13 +110,21 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Legal & Disclaimer */}
+        {/* Legal & Accessibility */}
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
-          <div className="flex flex-wrap gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <Link href="/warranty-policy" className="hover:text-white">Warranty Policy</Link>
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
             <Link href="/terms-conditions" className="hover:text-white">Terms &amp; Conditions</Link>
             <Link href="/refund-policy" className="hover:text-white">Refund &amp; Cancellation</Link>
+            <button
+              type="button"
+              onClick={toggleUserMotion}
+              aria-pressed={userDisabled}
+              className="text-left text-slate-400 underline-offset-4 hover:text-white hover:underline"
+            >
+              {userDisabled ? "Animations: Reduced" : "Reduce Motion"}
+            </button>
           </div>
           <p>
             © {new Date().getFullYear()} FixSure. Independent third-party repair service. Device trademarks belong to their respective owners.

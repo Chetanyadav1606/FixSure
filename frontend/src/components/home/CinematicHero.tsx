@@ -11,31 +11,37 @@ import {
   Pause,
   Play,
   Search,
-  Sparkles,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
 import { useAnimationMode } from "@/lib/motion";
 import type { DeviceModel } from "@/lib/types";
 
+type HeroScene = "damaged" | "exploded" | "restored";
+
 export function CinematicHero() {
   const router = useRouter();
   const { selectedCity, setCityModalOpen, siteConfig } = useFixSure();
-  const { mode, userDisabled, toggleUserMotion } = useAnimationMode(siteConfig);
+  const { mode } = useAnimationMode(siteConfig);
   const [heroQuery, setHeroQuery] = useState("");
   const [heroResults, setHeroResults] = useState<DeviceModel[]>([]);
   const [videoAvailable, setVideoAvailable] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [scene, setScene] = useState<HeroScene>("restored");
+  const [inView, setInView] = useState(true);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   // Desktop-only cursor-reactive 3D stage (MotionValue + Spring -> zero React rerenders)
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
-  const smoothX = useSpring(mouseX, { stiffness: 120, damping: 20 });
-  const smoothY = useSpring(mouseY, { stiffness: 120, damping: 20 });
-  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-8, 8]);
-  const rotateX = useTransform(smoothY, [-0.5, 0.5], [6, -6]);
+  const smoothX = useSpring(mouseX, { stiffness: 110, damping: 22 });
+  const smoothY = useSpring(mouseY, { stiffness: 110, damping: 22 });
+  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-10, 10]);
+  const rotateX = useTransform(smoothY, [-0.5, 0.5], [7, -7]);
+  const spotX = useTransform(smoothX, [-0.5, 0.5], ["30%", "70%"]);
+  const spotY = useTransform(smoothY, [-0.5, 0.5], ["30%", "70%"]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (mode !== "cinematic") return;
@@ -81,25 +87,33 @@ export function CinematicHero() {
     return () => clearTimeout(t);
   }, [heroQuery]);
 
-  // Pause hero video automatically when scrolled out of viewport or tab is hidden
+  // Observe viewport visibility & tab visibility to pause offscreen animations & video
   useEffect(() => {
     const el = sectionRef.current;
-    const vid = videoRef.current;
-    if (!el || !vid || !autoplayAllowed) return;
+    if (!el) return;
     const obs = new IntersectionObserver(
       ([entry]) => {
-        if (!vid) return;
-        if (entry.isIntersecting && isPlaying && !document.hidden) {
-          vid.play().catch(() => {});
-        } else {
-          vid.pause();
+        setInView(entry.isIntersecting);
+        const vid = videoRef.current;
+        if (vid && autoplayAllowed) {
+          if (entry.isIntersecting && isPlaying && !document.hidden) {
+            vid.play().catch(() => {});
+          } else {
+            vid.pause();
+          }
         }
       },
-      { threshold: 0.2 }
+      { threshold: 0.15 }
     );
     const onVisibility = () => {
-      if (document.hidden) vid.pause();
-      else if (isPlaying) vid.play().catch(() => {});
+      const vid = videoRef.current;
+      if (document.hidden) {
+        setInView(false);
+        vid?.pause();
+      } else {
+        setInView(true);
+        if (vid && autoplayAllowed && isPlaying) vid.play().catch(() => {});
+      }
     };
     obs.observe(el);
     document.addEventListener("visibilitychange", onVisibility);
@@ -108,6 +122,21 @@ export function CinematicHero() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [autoplayAllowed, isPlaying]);
+
+  // 7-Scene "Technology Reborn" Cycle (Awakening/Damaged -> Exploded Hardware Scan -> Restored Rebirth)
+  useEffect(() => {
+    if (!animationsEnabled || !inView || hasRealHeroVideo) {
+      setScene("restored");
+      return;
+    }
+    const sequence: HeroScene[] = ["damaged", "exploded", "restored"];
+    let idx = 2; // start on restored immediately for instant visual clarity, then cycle
+    const interval = window.setInterval(() => {
+      idx = (idx + 1) % sequence.length;
+      setScene(sequence[idx]);
+    }, 3400);
+    return () => window.clearInterval(interval);
+  }, [animationsEnabled, inView, hasRealHeroVideo]);
 
   const togglePlay = () => {
     const vid = videoRef.current;
@@ -133,23 +162,29 @@ export function CinematicHero() {
       onMouseLeave={handleMouseLeave}
       className="relative overflow-hidden bg-[#080F1C] text-white"
     >
-      {/* Subtle Engineering Grid & Studio Ambient Lighting */}
+      {/* Subtle Engineering Grid & Cursor-Responsive Ambient Spotlight */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{
           backgroundImage:
             "linear-gradient(to right, rgba(197,155,67,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(197,155,67,0.35) 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
+          backgroundSize: "52px 52px",
         }}
       />
-      <div
+      <motion.div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 top-10 h-[420px] w-[420px] rounded-full bg-[#C59B43]/12 blur-[120px]"
+        style={
+          mode === "cinematic"
+            ? { left: spotX, top: spotY, transform: "translate(-50%, -50%)" }
+            : { right: "-6rem", top: "4rem" }
+        }
+        className="pointer-events-none absolute h-[480px] w-[480px] rounded-full bg-[#C59B43]/15 blur-[130px]"
       />
-      {/* Right-aligned cinematic video backdrop when custom video is configured */}
+
+      {/* Custom Hero Video Backdrop when configured in Website Motion Studio */}
       {videoAvailable && autoplayAllowed && (
-        <div className="pointer-events-none absolute inset-0 lg:left-1/3" aria-hidden="true">
+        <div className="pointer-events-none absolute inset-0 lg:left-1/2" aria-hidden="true">
           <video
             ref={videoRef}
             autoPlay
@@ -159,45 +194,71 @@ export function CinematicHero() {
             preload="metadata"
             poster={heroPoster}
             onError={() => setVideoAvailable(false)}
-            className="h-full w-full object-cover object-center opacity-85"
+            className="h-full w-full object-cover object-center opacity-90"
           >
             <source src={heroMobileMp4} media="(max-width: 767px)" type="video/mp4" />
             <source src={heroWebm} type="video/webm" />
             <source src={heroDesktopMp4} type="video/mp4" />
           </video>
-          <div className="absolute inset-0 bg-gradient-to-r from-[#080F1C] via-[#080F1C]/85 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080F1C] via-transparent to-[#080F1C]/60" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#080F1C] via-[#080F1C]/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#080F1C] via-transparent to-[#080F1C]/50" />
         </div>
       )}
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-24">
-        {/* Left Editorial Column */}
-        <motion.div
-          initial={animationsEnabled ? { opacity: 0, y: 14 } : false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="min-w-0 lg:col-span-7"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#C59B43]">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 lg:min-h-[640px] lg:grid-cols-12 lg:gap-6 lg:py-14">
+        {/* Left Editorial Column (50%) */}
+        <div className="relative z-10 min-w-0 lg:col-span-6">
+          <motion.p
+            initial={animationsEnabled ? { opacity: 0, y: 10 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#C59B43]"
+          >
             {wx?.hero_eyebrow || "PRECISION. CONVENIENCE. CARE."}
-          </p>
+          </motion.p>
 
-          <h1 className="mt-4 font-display text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
-            {wx?.hero_headline_primary || "Life doesn't stop when your phone breaks."}
-            <span className="mt-1 block text-[#C59B43]">
-              {wx?.hero_headline_accent || "Neither do we."}
+          <h1 className="mt-3 font-display text-3xl font-bold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-[3.5rem]">
+            <span className="block overflow-hidden">
+              <motion.span
+                initial={animationsEnabled ? { y: "100%", opacity: 0 } : false}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="block"
+              >
+                {wx?.hero_headline_primary || "Life doesn't stop when your phone breaks."}
+              </motion.span>
+            </span>
+            <span className="mt-1 block overflow-hidden">
+              <motion.span
+                initial={animationsEnabled ? { y: "100%", opacity: 0 } : false}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                className="block text-[#C59B43]"
+              >
+                {wx?.hero_headline_accent || "Neither do we."}
+              </motion.span>
             </span>
           </h1>
 
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+          <motion.p
+            initial={animationsEnabled ? { opacity: 0, y: 12 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.22 }}
+            className="mt-4 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg"
+          >
             {wx?.hero_description || "Professional device repairs, delivered directly to your doorstep."}
-          </p>
+          </motion.p>
 
           {/* Primary & Secondary CTAs */}
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <motion.div
+            initial={animationsEnabled ? { opacity: 0, y: 12 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.3 }}
+            className="mt-7 flex flex-wrap items-center gap-3"
+          >
             <Link
               href="/repair/mobile-repair"
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-6 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8af57] active:scale-[0.98]"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-7 text-sm font-bold text-[#080F1C] shadow-lg transition hover:-translate-y-0.5 hover:bg-[#d8af57] active:scale-[0.98]"
             >
               <span>{wx?.hero_cta_text || "Book My Repair"}</span>
               <ArrowRight className="h-4 w-4" />
@@ -210,7 +271,7 @@ export function CinematicHero() {
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Watch How FixSure Works</span>
             </button>
-          </div>
+          </motion.div>
 
           {/* Quick Device Search + City Selector */}
           <div className="relative mt-7 max-w-xl">
@@ -277,58 +338,87 @@ export function CinematicHero() {
               </span>
             ))}
           </div>
-        </motion.div>
+        </div>
 
-        {/* Right Living 3D-Perspective Product Stage + Controls */}
-        <div className="relative flex min-h-[260px] flex-col items-center justify-center lg:col-span-5 lg:min-h-[400px]">
-          <motion.div
-            style={
-              mode === "cinematic"
-                ? { rotateX, rotateY, transformPerspective: 1100 }
-                : undefined
-            }
-            animate={
-              animationsEnabled
-                ? { y: [0, -8, 0] }
-                : undefined
-            }
-            transition={
-              animationsEnabled
-                ? { duration: 5.5, repeat: Infinity, ease: "easeInOut" }
-                : undefined
-            }
-            className="relative flex h-64 w-64 items-center justify-center sm:h-80 sm:w-80 lg:h-[360px] lg:w-[360px]"
-          >
-            <img
-              src="/devices/phone-restored.webp"
-              alt="Restored flagship smartphone"
-              className="h-full w-full object-contain mix-blend-lighten drop-shadow-[0_24px_48px_rgba(0,0,0,0.65)] [mask-image:radial-gradient(closest-side,black_55%,transparent_98%)]"
-            />
-          </motion.div>
+        {/* Right Dominant 50% Living Product Stage — "Technology Reborn" */}
+        <div className="relative flex min-h-[380px] items-center justify-center sm:min-h-[480px] lg:col-span-6 lg:min-h-[580px]">
+          {!hasRealHeroVideo && (
+            <motion.div
+              style={
+                mode === "cinematic"
+                  ? { rotateX, rotateY, transformPerspective: 1200 }
+                  : undefined
+              }
+              animate={animationsEnabled && inView ? { y: [0, -10, 0] } : undefined}
+              transition={
+                animationsEnabled && inView
+                  ? { duration: 6, repeat: Infinity, ease: "easeInOut" }
+                  : undefined
+              }
+              className="relative flex h-[380px] w-full items-center justify-center sm:h-[470px] lg:h-[580px]"
+            >
+              {/* Layer 1: Impact / Damaged OLED Display */}
+              <motion.img
+                src="/devices/phone-damaged.webp"
+                alt="Damaged smartphone display prior to restoration"
+                animate={{
+                  opacity: scene === "damaged" ? 1 : 0,
+                  scale: scene === "damaged" ? 1.03 : 0.96,
+                  rotateY: scene === "damaged" ? 4 : -6,
+                }}
+                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_60%,transparent_98%)]"
+              />
 
-          <div className="mt-3 flex flex-wrap items-center justify-end gap-2 self-end">
+              {/* Layer 2: Photorealistic Exploded Hardware Composition */}
+              <motion.img
+                src="/devices/phone-exploded-studio.jpg"
+                alt="Exploded internal smartphone hardware components"
+                animate={{
+                  opacity: scene === "exploded" ? 1 : 0,
+                  scale: scene === "exploded" ? 1.06 : 0.94,
+                }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+              />
+
+              {/* Layer 3: Reborn Flawless Restored OLED Smartphone */}
+              <motion.img
+                src="/devices/phone-restored.webp"
+                alt="Restored flagship smartphone with calibrated OLED display"
+                animate={{
+                  opacity: scene === "restored" ? 1 : 0,
+                  scale: scene === "restored" ? 1.04 : 0.96,
+                  rotateY: scene === "restored" ? -3 : 5,
+                }}
+                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_60%,transparent_98%)]"
+              />
+
+              {/* Golden Diagnostic Scan Beam during Exploded Scene */}
+              {animationsEnabled && scene === "exploded" && (
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ top: "12%", opacity: 0 }}
+                  animate={{ top: ["12%", "85%"], opacity: [0, 0.9, 0] }}
+                  transition={{ duration: 2.2, ease: "easeInOut" }}
+                  className="pointer-events-none absolute inset-x-12 h-0.5 bg-gradient-to-r from-transparent via-[#C59B43] to-transparent shadow-[0_0_24px_rgba(197,155,67,0.85)]"
+                />
+              )}
+            </motion.div>
+          )}
+
+          {videoAvailable && autoplayAllowed && (
             <button
               type="button"
-              onClick={toggleUserMotion}
-              aria-pressed={userDisabled}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-[#C59B43] hover:text-white"
+              onClick={togglePlay}
+              aria-label={isPlaying ? "Pause background hero video" : "Play background hero video"}
+              className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition hover:border-[#C59B43]"
             >
-              <Sparkles className="h-3 w-3 text-[#C59B43]" />
-              <span>{userDisabled ? "Motion: Essential" : `Motion: ${mode === "cinematic" ? "Cinematic" : "Balanced"}`}</span>
+              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              <span>{isPlaying ? "Pause Video" : "Play Video"}</span>
             </button>
-
-            {videoAvailable && autoplayAllowed && (
-              <button
-                type="button"
-                onClick={togglePlay}
-                aria-label={isPlaying ? "Pause background hero video" : "Play background hero video"}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#080F1C]/80 px-3 py-1.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition hover:border-[#C59B43]"
-              >
-                {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                <span>{isPlaying ? "Pause Video" : "Play Video"}</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </section>
