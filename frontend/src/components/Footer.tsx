@@ -75,10 +75,29 @@ export function Footer() {
               <li><Link href="/contact" className="hover:text-white">Contact Us</Link></li>
             </ul>
             <div className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs text-slate-300">
-              <div className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
-                <span>{company.office_address || "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083"}</span>
-              </div>
+              {(() => {
+                const officeAddress =
+                  company.office_address ||
+                  "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083";
+                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(officeAddress)}`;
+                return (
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open FixSure location in Google Maps"
+                    className="group flex items-start gap-2 transition hover:text-white"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
+                    <span className="underline-offset-4 group-hover:underline">
+                      {officeAddress}{" "}
+                      <span className="ml-1 inline-block text-[10px] font-semibold text-gold-400">
+                        (View on Maps ↗)
+                      </span>
+                    </span>
+                  </a>
+                );
+              })()}
               <div className="flex items-center gap-2">
                 <Phone className="h-3.5 w-3.5 shrink-0 text-gold-400" />
                 <a

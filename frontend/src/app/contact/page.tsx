@@ -65,9 +65,21 @@ export default function ContactPage() {
               <MapPin className="mt-0.5 h-5 w-5 text-gold-600" />
               <div>
                 <h2 className="font-display text-sm font-bold text-navy-900">Service Hub</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  {company.office_address || "Configurable Service Hub Address"}
-                </p>
+                {(() => {
+                  const addr =
+                    company.office_address ||
+                    "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083";
+                  return (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 block text-sm text-slate-600 underline-offset-4 hover:text-royal-700 hover:underline"
+                    >
+                      {addr} <span className="ml-1 text-xs font-semibold text-gold-600">(Open in Google Maps ↗)</span>
+                    </a>
+                  );
+                })()}
               </div>
             </div>
           </div>
