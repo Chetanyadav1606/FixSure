@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { X } from "lucide-react";
+import { MapPin, X } from "lucide-react";
 import { useFixSure } from "@/context/FixSureContext";
 import { useAnimationMode } from "@/lib/motion";
 
@@ -14,6 +14,7 @@ export function CinematicOpening() {
   const wx = siteConfig?.website_experience;
 
   const [visible, setVisible] = useState(false);
+  const [beat, setBeat] = useState<0 | 1 | 2>(0);
 
   const dismiss = useCallback(() => {
     setVisible(false);
@@ -37,11 +38,21 @@ export function CinematicOpening() {
     }
 
     setVisible(true);
-    const rawDuration = Number(wx?.intro_duration_ms || 2400);
-    const safeDuration = mode === "balanced" ? Math.min(rawDuration, 1800) : Math.max(1800, Math.min(3200, rawDuration));
+    setBeat(0);
+
+    const t1 = window.setTimeout(() => setBeat(1), 520);
+    const t2 = window.setTimeout(() => setBeat(2), 1180);
+
+    const rawDuration = Number(wx?.intro_duration_ms || 2500);
+    const safeDuration =
+      mode === "balanced" ? Math.min(rawDuration, 2000) : Math.max(2100, Math.min(3200, rawDuration));
 
     const timer = window.setTimeout(dismiss, safeDuration);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(timer);
+    };
   }, [mode, wx?.intro_enabled, wx?.intro_frequency, wx?.intro_duration_ms, dismiss]);
 
   useEffect(() => {
@@ -58,76 +69,106 @@ export function CinematicOpening() {
       {visible && (
         <motion.div
           role="region"
-          aria-label="FixSure opening sequence"
+          aria-label="FixSure doorstep repair intro"
           initial={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.04 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, scale: 1.08 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
           className="fixed inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden bg-[#080F1C] px-6 text-white"
         >
-          {/* Stage 1: Awakening Metallic Gold Light Sweep */}
+          {/* High-Velocity Golden Circuit Pulse */}
           <motion.div
             aria-hidden="true"
-            initial={{ x: "-110%", opacity: 0 }}
-            animate={{ x: "110%", opacity: [0, 0.85, 0] }}
-            transition={{ duration: 1.15, ease: "easeInOut" }}
-            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#C59B43]/25 to-transparent"
+            initial={{ x: "-120%", opacity: 0 }}
+            animate={{ x: "120%", opacity: [0, 1, 0] }}
+            transition={{ duration: 0.9, ease: "easeInOut" }}
+            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[#C59B43]/30 to-transparent"
           />
 
-          {/* Stage 2: Precision Hardware Assembly Converging */}
-          <div className="relative flex flex-col items-center">
+          {/* Doorstep Precision Eyebrow */}
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#C59B43]/40 bg-[#0B1F3A]/90 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-[#C59B43]"
+          >
+            <MapPin className="h-3 w-3" />
+            <span>Doorstep Repair · Precision Restored</span>
+          </motion.div>
+
+          {/* Photorealistic High-Speed Shatter -> Explode -> Rebirth Stage */}
+          <div className="relative flex h-64 w-64 items-center justify-center sm:h-72 sm:w-72">
+            {/* Orbiting Telemetry Ring */}
             <motion.div
               aria-hidden="true"
-              initial={{ opacity: 0, scale: 0.82 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-              className="relative mb-6 flex h-36 w-24 items-center justify-center rounded-[22px] border border-[#C59B43]/50 bg-[#0B1F3A] shadow-[0_0_50px_rgba(197,155,67,0.18)]"
-            >
-              {/* Display layer */}
-              <motion.div
-                initial={{ y: -26, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.65, delay: 0.15 }}
-                className="absolute inset-1.5 rounded-[16px] border border-white/15 bg-gradient-to-b from-[#163E7A]/60 to-[#080F1C]"
-              />
-              {/* Battery / Core */}
-              <motion.div
-                initial={{ x: 24, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                transition={{ duration: 0.55, delay: 0.25 }}
-                className="relative z-10 h-14 w-9 rounded-md border border-[#C59B43]/40 bg-[#080F1C]/80"
-              />
-              {/* Camera Module */}
-              <motion.div
-                initial={{ x: -20, y: -16, opacity: 0 }}
-                animate={{ x: 0, y: 0, opacity: 1 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-                className="absolute left-3 top-3 h-5 w-5 rounded-md border border-[#C59B43]/60 bg-[#080F1C]"
-              />
-            </motion.div>
+              animate={{ rotate: 360 }}
+              transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
+              className="pointer-events-none absolute inset-2 rounded-full border border-dashed border-[#C59B43]/45"
+            />
 
-            {/* Stage 3: Official FixSure Logo & Tagline Reveal */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.55 }}
-              className="flex flex-col items-center text-center"
-            >
-              <img
-                src="/brand/fixsure-logo-inverse.png"
-                alt="FixSure"
-                className="h-11 w-auto object-contain sm:h-12"
+            {/* Damaged -> Exploded -> Restored */}
+            <motion.img
+              src="/devices/phone-damaged.webp"
+              alt=""
+              animate={{
+                opacity: beat === 0 ? 1 : 0,
+                scale: beat === 0 ? 1 : 0.88,
+                rotateY: beat === 0 ? 0 : -18,
+              }}
+              transition={{ duration: 0.35 }}
+              className="absolute h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+            />
+            <motion.img
+              src="/devices/phone-exploded-studio.jpg"
+              alt=""
+              animate={{
+                opacity: beat === 1 ? 1 : 0,
+                scale: beat === 1 ? 1.12 : 0.9,
+              }}
+              transition={{ duration: 0.38 }}
+              className="absolute h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_65%,transparent_98%)]"
+            />
+            <motion.img
+              src="/devices/phone-restored.webp"
+              alt=""
+              animate={{
+                opacity: beat === 2 ? 1 : 0,
+                scale: beat === 2 ? 1.06 : 0.9,
+              }}
+              transition={{ duration: 0.38 }}
+              className="absolute h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+            />
+
+            {/* Golden Laser Repair Sweep */}
+            {beat >= 1 && (
+              <motion.div
+                aria-hidden="true"
+                initial={{ top: "12%", opacity: 0 }}
+                animate={{ top: ["12%", "88%"], opacity: [0, 1, 0] }}
+                transition={{ duration: 0.85, ease: "easeInOut" }}
+                className="pointer-events-none absolute inset-x-8 z-20 h-1 bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent shadow-[0_0_24px_rgba(197,155,67,0.95)]"
               />
-              <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.32em] text-[#C59B43]">
-                YOUR RELIABLE FIX
-              </p>
-            </motion.div>
+            )}
           </div>
+
+          {/* Official FixSure Logo (Tagline already included inside logo) */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.25 }}
+            className="mt-3 flex flex-col items-center"
+          >
+            <img
+              src="/brand/fixsure-logo-inverse.png"
+              alt="FixSure — Your Reliable Fix"
+              className="h-11 w-auto object-contain sm:h-12"
+            />
+          </motion.div>
 
           {/* Accessible Skip Intro Control */}
           <button
             type="button"
             onClick={dismiss}
-            className="mt-10 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-[#C59B43] hover:text-[#C59B43] focus:outline-none focus:ring-2 focus:ring-[#C59B43]"
+            className="mt-7 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-[#C59B43] hover:text-[#C59B43] focus:outline-none focus:ring-2 focus:ring-[#C59B43]"
           >
             <span>Skip Intro</span>
             <X className="h-3.5 w-3.5" />
