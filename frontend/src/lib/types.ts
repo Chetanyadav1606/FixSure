@@ -197,4 +197,25 @@ export interface SiteConfig {
     brand_film_cta_text?: string;
     brand_film_placement?: string;
   };
+  interactive_repair?: {
+    enabled?: boolean;
+    eyebrow?: string;
+    heading?: string;
+    description?: string;
+    default_position?: number;
+    show_restore_button?: boolean;
+    cta_text?: string;
+    cta_href?: string;
+    support_widget_enabled?: boolean;
+    categories?: Array<{
+      id: string;
+      label: string;
+      description: string;
+      before_image_url: string;
+      after_image_url: string;
+      mobile_before_url?: string;
+      mobile_after_url?: string;
+      cta_href: string;
+    }>;
+  };
 }

@@ -233,6 +233,20 @@ export default function ManagementCommandCenterPage() {
     brand_film_description: "Discover how FixSure brings professional device repair directly to your doorstep.",
     brand_film_cta_text: "Book My Repair",
   });
+  const [interactiveRepair, setInteractiveRepair] = useState({
+    enabled: true,
+    eyebrow: "BEFORE & AFTER RESTORATION",
+    heading: "Shattered Glass to Factory-Grade Precision.",
+    description:
+      "Drag the divider or tap Restore Device to compare cracked glass against an OEM-grade replacement, calibrated and tested at your doorstep.",
+    before_image_url: "/devices/phone-damaged.webp",
+    after_image_url: "/devices/phone-restored.webp",
+    default_slider_position: 50,
+    restore_animation_enabled: true,
+    cta_text: "Book My Repair",
+    cta_href: "/book",
+    support_widget_enabled: true,
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -329,6 +343,9 @@ export default function ManagementCommandCenterPage() {
         setAnnouncementEnabled(Boolean(cms.value?.announcement?.enabled));
         if (cms.value?.homepage_media) {
           setHomepageMedia((prev) => ({ ...prev, ...cms.value.homepage_media }));
+        }
+        if (cms.value?.interactive_repair) {
+          setInteractiveRepair((prev) => ({ ...prev, ...cms.value.interactive_repair }));
         }
       }
       if (hlt.status === "fulfilled") setSysHealth(hlt.value);
@@ -1811,6 +1828,68 @@ export default function ManagementCommandCenterPage() {
                     className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
                   >
                     Publish Homepage Media
+                  </button>
+                </div>
+
+                <div className={`${cardCls} space-y-3`}>
+                  <h3 className="font-display text-sm font-bold">Interactive Repair Experience &amp; Support Widget</h3>
+                  <p className={`text-xs ${subText}`}>
+                    Manage the Before/After restoration slider, images, default split, Restore Device animation, CTA, and global mobile/desktop support widget visibility.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input type="text" value={interactiveRepair.eyebrow} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, eyebrow: e.target.value })} placeholder="Section Eyebrow" className={inputCls} />
+                    <input type="text" value={interactiveRepair.heading} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, heading: e.target.value })} placeholder="Section Heading" className={inputCls} />
+                    <input type="text" value={interactiveRepair.before_image_url} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, before_image_url: e.target.value })} placeholder="Before (Damaged) Image URL" className={inputCls} />
+                    <input type="text" value={interactiveRepair.after_image_url} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, after_image_url: e.target.value })} placeholder="After (Restored) Image URL" className={inputCls} />
+                    <input type="text" value={interactiveRepair.cta_text} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, cta_text: e.target.value })} placeholder="Primary CTA Text" className={inputCls} />
+                    <input type="text" value={interactiveRepair.cta_href} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, cta_href: e.target.value })} placeholder="Primary CTA Route (e.g. /book)" className={inputCls} />
+                  </div>
+                  <input type="text" value={interactiveRepair.description} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, description: e.target.value })} placeholder="Section Description" className={`${inputCls} w-full`} />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex items-center gap-2 text-xs">
+                      <span>Default Split (%)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={interactiveRepair.default_slider_position}
+                        onChange={(e) =>
+                          setInteractiveRepair({
+                            ...interactiveRepair,
+                            default_slider_position: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                          })
+                        }
+                        className={`${inputCls} w-24`}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={interactiveRepair.enabled} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, enabled: e.target.checked })} />
+                      <span>Show Interactive Repair Section</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={interactiveRepair.restore_animation_enabled} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, restore_animation_enabled: e.target.checked })} />
+                      <span>Enable Restore Device Animation</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={interactiveRepair.support_widget_enabled} onChange={(e) => setInteractiveRepair({ ...interactiveRepair, support_widget_enabled: e.target.checked })} />
+                      <span>Enable Floating Support Widget</span>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await mgmtFetch("/management/cms", {
+                        method: "PUT",
+                        body: JSON.stringify({ key: "interactive_repair", value_json: interactiveRepair }),
+                      });
+                      showToast("Interactive repair experience published.");
+                      loadAll();
+                    }}
+                    className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    Publish Interactive Repair Settings
                   </button>
                 </div>
               </div>

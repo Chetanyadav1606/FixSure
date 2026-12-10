@@ -43,12 +43,38 @@ DEFAULT_HOMEPAGE_MEDIA = {
 }
 
 
+DEFAULT_INTERACTIVE_REPAIR = {
+    "enabled": True,
+    "eyebrow": "THE FIXSURE TRANSFORMATION",
+    "heading": "From Broken to Brilliant.",
+    "description": "Experience the difference precision makes.",
+    "default_position": 50,
+    "show_restore_button": True,
+    "cta_text": "Check Screen Replacement Price",
+    "cta_href": "/screen-replacement",
+    "support_widget_enabled": True,
+    "categories": [
+        {
+            "id": "screen-repair",
+            "label": "Screen Repair",
+            "description": "Fractured front glass assembly compared against calibrated OLED restoration.",
+            "before_image_url": "/devices/phone-damaged.webp",
+            "after_image_url": "/devices/phone-restored.webp",
+            "mobile_before_url": "/devices/phone-damaged.webp",
+            "mobile_after_url": "/devices/phone-restored.webp",
+            "cta_href": "/screen-replacement",
+        }
+    ],
+}
+
+
 @router.get("/config")
 def get_public_config(db: Session = Depends(get_db)):
     rows = db.scalars(select(SiteSetting)).all()
     data = {r.key: r.value_json for r in rows}
     flags = {**DEFAULT_FEATURE_FLAGS, **(data.get("feature_flags") or {})}
     media = {**DEFAULT_HOMEPAGE_MEDIA, **(data.get("homepage_media") or {})}
+    interactive = {**DEFAULT_INTERACTIVE_REPAIR, **(data.get("interactive_repair") or {})}
     return {
         "company": data.get("company", {}),
         "testimonials": data.get("testimonials", {"enabled": False, "items": []}),
@@ -60,6 +86,7 @@ def get_public_config(db: Session = Depends(get_db)):
         "sections": data.get("sections", {}),
         "feature_flags": flags,
         "homepage_media": media,
+        "interactive_repair": interactive,
     }
 
 
