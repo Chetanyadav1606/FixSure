@@ -15,6 +15,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
 import { useAnimationMode } from "@/lib/motion";
+import { HeroKineticFX } from "@/components/home/HeroKineticFX";
 import type { DeviceModel } from "@/lib/types";
 
 type HeroScene = "damaged" | "exploded" | "restored";
@@ -28,6 +29,7 @@ export function CinematicHero() {
   const [videoAvailable, setVideoAvailable] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
   const [scene, setScene] = useState<HeroScene>("restored");
+  const [burstKey, setBurstKey] = useState(0);
   const [inView, setInView] = useState(true);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -123,20 +125,27 @@ export function CinematicHero() {
     };
   }, [autoplayAllowed, isPlaying]);
 
-  // 7-Scene "Technology Reborn" Cycle (Awakening/Damaged -> Exploded Hardware Scan -> Restored Rebirth)
+  // Fast, high-impact "Technology Reborn" cycle (~2.2s per beat)
   useEffect(() => {
     if (!animationsEnabled || !inView || hasRealHeroVideo) {
       setScene("restored");
       return;
     }
     const sequence: HeroScene[] = ["damaged", "exploded", "restored"];
-    let idx = 2; // start on restored immediately for instant visual clarity, then cycle
+    let idx = 0;
+    setScene("damaged");
     const interval = window.setInterval(() => {
       idx = (idx + 1) % sequence.length;
       setScene(sequence[idx]);
-    }, 3400);
+    }, 2200);
     return () => window.clearInterval(interval);
   }, [animationsEnabled, inView, hasRealHeroVideo]);
+
+  const triggerInteractiveBurst = () => {
+    if (!animationsEnabled) return;
+    setBurstKey((k) => k + 1);
+    setScene((prev) => (prev === "damaged" ? "exploded" : prev === "exploded" ? "restored" : "damaged"));
+  };
 
   const togglePlay = () => {
     const vid = videoRef.current;
@@ -344,29 +353,62 @@ export function CinematicHero() {
         <div className="relative flex min-h-[380px] items-center justify-center sm:min-h-[480px] lg:col-span-6 lg:min-h-[580px]">
           {!hasRealHeroVideo && (
             <motion.div
+              onClick={triggerInteractiveBurst}
               style={
                 mode === "cinematic"
                   ? { rotateX, rotateY, transformPerspective: 1200 }
                   : undefined
               }
-              animate={animationsEnabled && inView ? { y: [0, -10, 0] } : undefined}
-              transition={
+              animate={
                 animationsEnabled && inView
-                  ? { duration: 6, repeat: Infinity, ease: "easeInOut" }
+                  ? {
+                      y: scene === "damaged" ? [0, -5, 4, 0] : [0, -14, 0],
+                      rotateZ: scene === "damaged" ? [0, -1.8, 1.4, 0] : 0,
+                    }
                   : undefined
               }
-              className="relative flex h-[380px] w-full items-center justify-center sm:h-[470px] lg:h-[580px]"
+              transition={
+                animationsEnabled && inView
+                  ? {
+                      duration: scene === "damaged" ? 0.55 : 4.2,
+                      repeat: scene === "damaged" ? 0 : Infinity,
+                      ease: "easeInOut",
+                    }
+                  : undefined
+              }
+              className="relative flex h-[380px] w-full cursor-pointer items-center justify-center sm:h-[470px] lg:h-[580px]"
             >
+              {/* 60fps Glass Shard, Shockwave & Golden Spark Canvas */}
+              <HeroKineticFX scene={scene} burstKey={burstKey} enabled={animationsEnabled && inView} />
+
+              {/* Rotating Orbital Precision Telemetry Rings */}
+              {animationsEnabled && (
+                <motion.div
+                  aria-hidden="true"
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+                  className="pointer-events-none absolute h-[310px] w-[310px] rounded-full border border-dashed border-[#C59B43]/30 sm:h-[390px] sm:w-[390px] lg:h-[460px] lg:w-[460px]"
+                />
+              )}
+              {animationsEnabled && (
+                <motion.div
+                  aria-hidden="true"
+                  animate={{ rotate: -360 }}
+                  transition={{ duration: 12, repeat: Infinity, ease: "linear" }}
+                  className="pointer-events-none absolute h-[250px] w-[250px] rounded-full border border-[#163E7A]/50 sm:h-[320px] sm:w-[320px] lg:h-[380px] lg:w-[380px]"
+                />
+              )}
+
               {/* Layer 1: Impact / Damaged OLED Display */}
               <motion.img
                 src="/devices/phone-damaged.webp"
                 alt="Damaged smartphone display prior to restoration"
                 animate={{
                   opacity: scene === "damaged" ? 1 : 0,
-                  scale: scene === "damaged" ? 1.03 : 0.96,
-                  rotateY: scene === "damaged" ? 4 : -6,
+                  scale: scene === "damaged" ? 1.08 : 0.9,
+                  rotateY: scene === "damaged" ? 12 : -18,
                 }}
-                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                 className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_60%,transparent_98%)]"
               />
 
@@ -376,10 +418,11 @@ export function CinematicHero() {
                 alt="Exploded internal smartphone hardware components"
                 animate={{
                   opacity: scene === "exploded" ? 1 : 0,
-                  scale: scene === "exploded" ? 1.06 : 0.94,
+                  scale: scene === "exploded" ? 1.12 : 0.88,
+                  rotateY: scene === "exploded" ? -10 : 12,
                 }}
-                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_62%,transparent_98%)]"
+                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_64%,transparent_98%)]"
               />
 
               {/* Layer 3: Reborn Flawless Restored OLED Smartphone */}
@@ -388,21 +431,32 @@ export function CinematicHero() {
                 alt="Restored flagship smartphone with calibrated OLED display"
                 animate={{
                   opacity: scene === "restored" ? 1 : 0,
-                  scale: scene === "restored" ? 1.04 : 0.96,
-                  rotateY: scene === "restored" ? -3 : 5,
+                  scale: scene === "restored" ? 1.06 : 0.92,
+                  rotateY: scene === "restored" ? -6 : 16,
                 }}
-                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                 className="absolute h-full w-full object-contain mix-blend-lighten drop-shadow-[0_32px_64px_rgba(0,0,0,0.75)] [mask-image:radial-gradient(closest-side,black_60%,transparent_98%)]"
               />
 
-              {/* Golden Diagnostic Scan Beam during Exploded Scene */}
+              {/* High-Speed Golden Diagnostic Scan Beam during Exploded Scene */}
               {animationsEnabled && scene === "exploded" && (
                 <motion.div
                   aria-hidden="true"
-                  initial={{ top: "12%", opacity: 0 }}
-                  animate={{ top: ["12%", "85%"], opacity: [0, 0.9, 0] }}
-                  transition={{ duration: 2.2, ease: "easeInOut" }}
-                  className="pointer-events-none absolute inset-x-12 h-0.5 bg-gradient-to-r from-transparent via-[#C59B43] to-transparent shadow-[0_0_24px_rgba(197,155,67,0.85)]"
+                  initial={{ top: "10%", opacity: 0 }}
+                  animate={{ top: ["10%", "88%", "15%"], opacity: [0, 1, 0] }}
+                  transition={{ duration: 1.6, ease: "easeInOut" }}
+                  className="pointer-events-none absolute inset-x-10 z-30 h-1 bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent shadow-[0_0_28px_rgba(197,155,67,0.95)]"
+                />
+              )}
+
+              {/* Metallic Rebirth Reflection Sweep */}
+              {animationsEnabled && scene === "restored" && (
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ x: "-90%", opacity: 0 }}
+                  animate={{ x: "90%", opacity: [0, 0.55, 0] }}
+                  transition={{ duration: 1.1, ease: "easeInOut" }}
+                  className="pointer-events-none absolute inset-y-8 z-30 w-24 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
                 />
               )}
             </motion.div>
