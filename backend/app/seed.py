@@ -21,8 +21,76 @@ from app.models import (
 )
 
 
+BRAND_DIRECTORY_SPECS: list[tuple[str, str, list[str]]] = [
+    ("Apple", "apple", ["mobile-repair", "tablet-repair", "macbook-repair", "smartwatch-repair"]),
+    ("Samsung", "samsung", ["mobile-repair", "tablet-repair", "macbook-repair", "smartwatch-repair"]),
+    ("OnePlus", "oneplus", ["mobile-repair", "tablet-repair"]),
+    ("Xiaomi", "xiaomi", ["mobile-repair", "tablet-repair"]),
+    ("Redmi", "redmi", ["mobile-repair"]),
+    ("POCO", "poco", ["mobile-repair"]),
+    ("Google", "google", ["mobile-repair", "smartwatch-repair"]),
+    ("Nothing", "nothing", ["mobile-repair"]),
+    ("CMF", "cmf", ["mobile-repair"]),
+    ("Vivo", "vivo", ["mobile-repair"]),
+    ("OPPO", "oppo", ["mobile-repair"]),
+    ("Realme", "realme", ["mobile-repair", "tablet-repair"]),
+    ("iQOO", "iqoo", ["mobile-repair"]),
+    ("Motorola", "motorola", ["mobile-repair"]),
+    ("Honor", "honor", ["mobile-repair"]),
+    ("Huawei", "huawei", ["mobile-repair", "smartwatch-repair"]),
+    ("Nokia", "nokia", ["mobile-repair"]),
+    ("HMD", "hmd", ["mobile-repair"]),
+    ("Sony", "sony", ["mobile-repair"]),
+    ("ASUS", "asus", ["mobile-repair", "macbook-repair"]),
+    ("Lenovo", "lenovo", ["mobile-repair", "tablet-repair", "macbook-repair"]),
+    ("Tecno", "tecno", ["mobile-repair"]),
+    ("Infinix", "infinix", ["mobile-repair"]),
+    ("Itel", "itel", ["mobile-repair"]),
+    ("Lava", "lava", ["mobile-repair"]),
+    ("Micromax", "micromax", ["mobile-repair"]),
+    ("Dell", "dell", ["macbook-repair"]),
+    ("HP", "hp", ["macbook-repair"]),
+    ("Acer", "acer", ["macbook-repair"]),
+    ("MSI", "msi", ["macbook-repair"]),
+    ("Microsoft", "microsoft", ["tablet-repair", "macbook-repair"]),
+    ("LG", "lg", ["macbook-repair"]),
+    ("Garmin", "garmin", ["smartwatch-repair"]),
+    ("Amazfit", "amazfit", ["smartwatch-repair"]),
+    ("Noise", "noise", ["smartwatch-repair"]),
+    ("boAt", "boat", ["smartwatch-repair"]),
+    ("Fire-Boltt", "fire-boltt", ["smartwatch-repair"]),
+    ("Other Brands", "other-brands", ["mobile-repair", "tablet-repair", "macbook-repair", "smartwatch-repair"]),
+]
+
+
+def ensure_brand_directory(db: Session) -> None:
+    """Idempotently populate missing device brands & category mappings without modifying existing admin settings."""
+    existing = {b.slug: b for b in db.scalars(select(Brand)).all()}
+    changed = False
+    for idx, (name, slug, cat_slugs) in enumerate(BRAND_DIRECTORY_SPECS):
+        row = existing.get(slug)
+        if row is None:
+            db.add(
+                Brand(
+                    name=name,
+                    slug=slug,
+                    logo_key=slug,
+                    category_slugs=cat_slugs,
+                    sort_order=idx,
+                    is_active=True,
+                )
+            )
+            changed = True
+        elif row.category_slugs is None:
+            row.category_slugs = cat_slugs
+            changed = True
+    if changed:
+        db.commit()
+
+
 def run_seed(db: Session) -> None:
     if db.scalar(select(DeviceCategory.id).limit(1)):
+        ensure_brand_directory(db)
         return
 
     # 1. Cities & Serviceable Pincodes
@@ -338,6 +406,7 @@ def run_seed(db: Session) -> None:
     )
 
     db.commit()
+    ensure_brand_directory(db)
 
 
 if __name__ == "__main__":

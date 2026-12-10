@@ -1,14 +1,16 @@
 import base64
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models import Brand, DeviceCategory, DeviceIssuePrice, DeviceModel, MediaAsset, RepairIssue
 from app.schemas import BrandOut, CategoryOut, DeviceIssuePriceOut, DeviceModelOut
+from app.seed import ensure_brand_directory
 
 router = APIRouter(prefix="/catalog", tags=["Catalog"])
+_brand_directory_synced = False
 
 
 @router.get("/categories", response_model=list[CategoryOut])
@@ -23,37 +25,49 @@ def list_categories(response: Response, db: Session = Depends(get_db)):
 
 @router.get("/brands", response_model=list[BrandOut])
 def list_brands(response: Response, category_slug: Optional[str] = None, db: Session = Depends(get_db)):
-    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
-    if not category_slug:
-        return db.scalars(
-            select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)
-        ).all()
+    global _brand_directory_synced
+    if not _brand_directory_synced:
+        ensure_brand_directory(db)
+        _brand_directory_synced = True
 
-    brand_ids_subq = (
-        select(DeviceModel.brand_id)
-        .join(DeviceCategory, DeviceCategory.id == DeviceModel.category_id)
-        .where(
-            DeviceCategory.slug == category_slug,
-            DeviceModel.is_active.is_(True),
-            DeviceModel.publish_status == "published",
-        )
-        .distinct()
-    )
-    stmt = (
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
+    all_brands = db.scalars(
         select(Brand)
-        .where(
-            Brand.id.in_(brand_ids_subq),
-            Brand.is_active.is_(True),
-            Brand.is_archived.is_(False),
-        )
-        .order_by(Brand.sort_order)
+        .where(Brand.is_active.is_(True), Brand.is_archived.is_(False))
+        .order_by(Brand.sort_order, Brand.name)
+    ).all()
+
+    count_stmt = (
+        select(DeviceModel.brand_id, func.count(DeviceModel.id))
+        .where(DeviceModel.is_active.is_(True), DeviceModel.publish_status == "published")
     )
-    brands = db.scalars(stmt).all()
-    if not brands:
-        return db.scalars(
-            select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)
-        ).all()
-    return brands
+    if category_slug:
+        count_stmt = count_stmt.join(DeviceCategory, DeviceCategory.id == DeviceModel.category_id).where(
+            DeviceCategory.slug == category_slug
+        )
+    count_rows = db.execute(count_stmt.group_by(DeviceModel.brand_id)).all()
+    model_counts = {int(bid): int(cnt) for bid, cnt in count_rows}
+
+    result: list[BrandOut] = []
+    for b in all_brands:
+        cnt = model_counts.get(b.id, 0)
+        cat_slugs = b.category_slugs if isinstance(b.category_slugs, list) else []
+        if category_slug and cnt == 0 and category_slug not in cat_slugs:
+            continue
+        result.append(
+            BrandOut(
+                id=b.id,
+                name=b.name,
+                slug=b.slug,
+                logo_key=b.logo_key,
+                logo_url=b.logo_url,
+                description=b.description,
+                category_slugs=cat_slugs,
+                is_active=b.is_active,
+                model_count=cnt,
+            )
+        )
+    return result
 
 
 @router.get("/models", response_model=list[DeviceModelOut])
@@ -63,6 +77,7 @@ def list_models(
     series: Optional[str] = None,
     q: Optional[str] = None,
     popular_only: bool = False,
+    recently_added: bool = False,
     limit: int = Query(default=60, le=200),
     db: Session = Depends(get_db),
 ):
@@ -83,7 +98,8 @@ def list_models(
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(or_(DeviceModel.name.ilike(pattern), DeviceModel.series.ilike(pattern)))
 
-    rows = db.scalars(stmt.order_by(DeviceModel.sort_order).limit(limit)).all()
+    order_col = DeviceModel.id.desc() if recently_added else DeviceModel.sort_order
+    rows = db.scalars(stmt.order_by(order_col).limit(limit)).all()
     return [
         DeviceModelOut(
             id=m.id,

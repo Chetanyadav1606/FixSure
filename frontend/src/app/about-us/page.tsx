@@ -30,11 +30,11 @@ export default function AboutUsPage() {
         </div>
 
         <div className="lg:col-span-6">
-          <div className="overflow-hidden rounded-2xl border border-gold-500/30 bg-white shadow-card">
+          <div className="flex aspect-[16/9] items-center justify-center overflow-hidden rounded-2xl border border-gold-500/30 bg-gradient-to-br from-[#F9F8F6] via-white to-[#EFECE4] p-10 shadow-card">
             <img
-              src="/brand/fixsure-embossed-showcase.webp"
-              alt="FixSure — Your Reliable Fix brand showcase"
-              className="w-full object-cover"
+              src="/brand/fixsure-logo-full.png"
+              alt="FixSure — Your Reliable Fix official brand mark"
+              className="max-h-36 w-auto object-contain drop-shadow-md"
             />
           </div>
         </div>

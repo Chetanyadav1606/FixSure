@@ -153,6 +153,11 @@ class BrandOut(BaseModel):
     name: str
     slug: str
     logo_key: str
+    logo_url: Optional[str] = None
+    description: Optional[str] = None
+    category_slugs: Optional[list[str]] = None
+    is_active: bool = True
+    model_count: int = 0
 
 
 class DeviceModelOut(BaseModel):

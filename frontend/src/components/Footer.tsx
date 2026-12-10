@@ -4,9 +4,11 @@ import React from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { useFixSure } from "@/context/FixSureContext";
+import { useAnimationMode } from "@/lib/motion";
 
 export function Footer() {
   const { cities, siteConfig } = useFixSure();
+  const { userDisabled, toggleUserMotion } = useAnimationMode(siteConfig);
   const company = siteConfig?.company || {};
 
   return (
@@ -73,10 +75,29 @@ export function Footer() {
               <li><Link href="/contact" className="hover:text-white">Contact Us</Link></li>
             </ul>
             <div className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs text-slate-300">
-              <div className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
-                <span>{company.office_address || "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083"}</span>
-              </div>
+              {(() => {
+                const officeAddress =
+                  company.office_address ||
+                  "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083";
+                const mapsUrl = "https://maps.app.goo.gl/gywZUDJ9Cr32GmWa6";
+                return (
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open FixSure location in Google Maps"
+                    className="group flex items-start gap-2 transition hover:text-white"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
+                    <span className="underline-offset-4 group-hover:underline">
+                      {officeAddress}{" "}
+                      <span className="ml-1 inline-block text-[10px] font-semibold text-gold-400">
+                        (View on Maps ↗)
+                      </span>
+                    </span>
+                  </a>
+                );
+              })()}
               <div className="flex items-center gap-2">
                 <Phone className="h-3.5 w-3.5 shrink-0 text-gold-400" />
                 <a
@@ -108,13 +129,21 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Legal & Disclaimer */}
+        {/* Legal & Accessibility */}
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
-          <div className="flex flex-wrap gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <Link href="/warranty-policy" className="hover:text-white">Warranty Policy</Link>
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
             <Link href="/terms-conditions" className="hover:text-white">Terms &amp; Conditions</Link>
             <Link href="/refund-policy" className="hover:text-white">Refund &amp; Cancellation</Link>
+            <button
+              type="button"
+              onClick={toggleUserMotion}
+              aria-pressed={userDisabled}
+              className="text-left text-slate-400 underline-offset-4 hover:text-white hover:underline"
+            >
+              {userDisabled ? "Animations: Reduced" : "Reduce Motion"}
+            </button>
           </div>
           <p>
             © {new Date().getFullYear()} FixSure. Independent third-party repair service. Device trademarks belong to their respective owners.
