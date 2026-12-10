@@ -12,7 +12,8 @@ router = APIRouter(prefix="/catalog", tags=["Catalog"])
 
 
 @router.get("/categories", response_model=list[CategoryOut])
-def list_categories(db: Session = Depends(get_db)):
+def list_categories(response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
     return db.scalars(
         select(DeviceCategory)
         .where(DeviceCategory.is_active.is_(True), DeviceCategory.is_archived.is_(False))
@@ -21,7 +22,8 @@ def list_categories(db: Session = Depends(get_db)):
 
 
 @router.get("/brands", response_model=list[BrandOut])
-def list_brands(category_slug: Optional[str] = None, db: Session = Depends(get_db)):
+def list_brands(response: Response, category_slug: Optional[str] = None, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
     if not category_slug:
         return db.scalars(
             select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)

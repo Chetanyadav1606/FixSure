@@ -5,6 +5,7 @@ const TABS = [
   { label: "Warranty Policy", href: "/warranty-policy", key: "warranty" },
   { label: "Privacy Policy", href: "/privacy-policy", key: "privacy" },
   { label: "Terms & Conditions", href: "/terms-conditions", key: "terms" },
+  { label: "Refund & Cancellation", href: "/refund-policy", key: "refund" },
 ] as const;
 
 export function LegalPageLayout({
@@ -12,7 +13,7 @@ export function LegalPageLayout({
   title,
   children,
 }: {
-  active: "warranty" | "privacy" | "terms";
+  active: "warranty" | "privacy" | "terms" | "refund";
   title: string;
   children: React.ReactNode;
 }) {

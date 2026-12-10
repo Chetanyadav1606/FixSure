@@ -7,5 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin", "/management", "/technician", "/dashboard", "/checkout"],
     },
+    sitemap: "https://fixsure.in/sitemap.xml",
   };
 }

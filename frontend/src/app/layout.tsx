@@ -8,6 +8,7 @@ import { CityModal } from "@/components/CityModal";
 import { AuthModal } from "@/components/AuthModal";
 import { FloatingConcierge } from "@/components/FloatingConcierge";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -22,6 +23,10 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://fixsure.in"),
+  alternates: {
+    canonical: "./",
+  },
   title: "FixSure — Premium Doorstep Electronics Repair | We Come. We Fix. You Relax.",
   description:
     "Luxury-grade doorstep repair for iPhone, Android smartphones, iPads, MacBooks, and Smartwatches with transparent INR pricing.",
@@ -48,9 +53,30 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const orgJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: "FixSure",
+    url: "https://fixsure.in",
+    telephone: "+91-9152613559",
+    email: "support@fixsure.in",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East)",
+      addressLocality: "Mumbai",
+      addressRegion: "MH",
+      postalCode: "400083",
+      addressCountry: "IN",
+    },
+  };
+
   return (
     <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
       <body className="min-h-screen font-sans antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
         <FixSureProvider>
           <div className="flex min-h-screen flex-col">
             <Header />
@@ -60,6 +86,7 @@ export default function RootLayout({
           <CityModal />
           <AuthModal />
           <FloatingConcierge />
+          <CookieConsentBanner />
           <AnalyticsTracker />
         </FixSureProvider>
       </body>

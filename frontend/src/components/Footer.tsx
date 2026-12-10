@@ -66,6 +66,7 @@ export function Footer() {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li><Link href="/about-us" className="hover:text-white">About FixSure</Link></li>
+              <li><Link href="/pricing" className="hover:text-white">Repair Pricing</Link></li>
               <li><Link href="/track" className="hover:text-white">Track Your Booking</Link></li>
               <li><Link href="/faq" className="hover:text-white">FAQ</Link></li>
               <li><Link href="/blogs" className="hover:text-white">Care Guides & Blogs</Link></li>
@@ -74,7 +75,7 @@ export function Footer() {
             <div className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs text-slate-300">
               <div className="flex items-start gap-2">
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
-                <span>{company.office_address || "Mumbai, Navi Mumbai & Thane"}</span>
+                <span>{company.office_address || "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083"}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Phone className="h-3.5 w-3.5 shrink-0 text-gold-400" />
@@ -112,7 +113,8 @@ export function Footer() {
           <div className="flex flex-wrap gap-5">
             <Link href="/warranty-policy" className="hover:text-white">Warranty Policy</Link>
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
-            <Link href="/terms-conditions" className="hover:text-white">Terms & Conditions</Link>
+            <Link href="/terms-conditions" className="hover:text-white">Terms &amp; Conditions</Link>
+            <Link href="/refund-policy" className="hover:text-white">Refund &amp; Cancellation</Link>
           </div>
           <p>
             © {new Date().getFullYear()} FixSure. Independent third-party repair service. Device trademarks belong to their respective owners.

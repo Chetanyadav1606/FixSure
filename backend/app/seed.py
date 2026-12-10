@@ -312,7 +312,7 @@ def run_seed(db: Session) -> None:
                 "support_email": "support@fixsure.in",
                 "whatsapp_number": "919152613559",
                 "website_url": "https://www.fixsure.in",
-                "office_address": "Mumbai, Navi Mumbai & Thane (Doorstep Service)",
+                "office_address": "Building No. 414, Near Siddhesh Hotel, Group No. 7, Tagore Nagar, Vikhroli (East), Mumbai - 400083",
                 "operating_hours": "9:00 AM – 8:00 PM",
                 "pay_after_service_enabled": True,
                 "online_payment_enabled": False,
