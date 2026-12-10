@@ -29,18 +29,23 @@ def list_brands(response: Response, category_slug: Optional[str] = None, db: Ses
             select(Brand).where(Brand.is_active.is_(True), Brand.is_archived.is_(False)).order_by(Brand.sort_order)
         ).all()
 
-    stmt = (
-        select(Brand)
-        .join(DeviceModel, DeviceModel.brand_id == Brand.id)
+    brand_ids_subq = (
+        select(DeviceModel.brand_id)
         .join(DeviceCategory, DeviceCategory.id == DeviceModel.category_id)
         .where(
             DeviceCategory.slug == category_slug,
-            Brand.is_active.is_(True),
-            Brand.is_archived.is_(False),
             DeviceModel.is_active.is_(True),
             DeviceModel.publish_status == "published",
         )
         .distinct()
+    )
+    stmt = (
+        select(Brand)
+        .where(
+            Brand.id.in_(brand_ids_subq),
+            Brand.is_active.is_(True),
+            Brand.is_archived.is_(False),
+        )
         .order_by(Brand.sort_order)
     )
     brands = db.scalars(stmt).all()

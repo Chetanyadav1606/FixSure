@@ -29,6 +29,10 @@ export default function CategoryRepairPage() {
         setBrands(brs);
         setModels(mods);
       })
+      .catch(() => {
+        setBrands([]);
+        setModels([]);
+      })
       .finally(() => setLoading(false));
   }, [slug]);
 
