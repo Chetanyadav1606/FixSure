@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   CheckCircle2,
@@ -28,11 +28,21 @@ export function CinematicHero() {
   const sectionRef = useRef<HTMLElement>(null);
 
   const media = siteConfig?.homepage_media;
-  const heroPoster = media?.hero_poster_url || "/media/fixsure-hero-poster.webp";
-  const heroDesktopMp4 = media?.hero_video_desktop_url || "/media/fixsure-hero-cinematic-desktop.mp4";
-  const heroMobileMp4 = media?.hero_video_mobile_url || "/media/fixsure-hero-cinematic-mobile.mp4";
-  const heroWebm = media?.hero_video_webm_url || "/media/fixsure-hero-cinematic.webm";
-  const autoplayAllowed = media?.hero_autoplay !== false && !prefersReduced;
+  const wx = siteConfig?.website_experience;
+  const heroPoster = wx?.hero_poster_url || media?.hero_poster_url || "/media/fixsure-hero-poster.webp";
+  const heroDesktopMp4 = wx?.hero_video_desktop_url || media?.hero_video_desktop_url || "";
+  const heroMobileMp4 = wx?.hero_video_mobile_url || media?.hero_video_mobile_url || "";
+  const heroWebm = media?.hero_video_webm_url || "";
+  const hasRealHeroVideo = Boolean(
+    (heroDesktopMp4 && !heroDesktopMp4.includes("fixsure-hero-cinematic-desktop.mp4")) ||
+      (heroMobileMp4 && !heroMobileMp4.includes("fixsure-hero-cinematic-mobile.mp4")) ||
+      (heroWebm && !heroWebm.includes("fixsure-hero-cinematic.webm"))
+  );
+  const saveData =
+    typeof navigator !== "undefined" &&
+    Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const animationsEnabled = wx?.animations_enabled !== false && !prefersReduced;
+  const autoplayAllowed = media?.hero_autoplay !== false && animationsEnabled && !saveData && hasRealHeroVideo;
 
   useEffect(() => {
     const q = heroQuery.trim();
@@ -48,7 +58,7 @@ export function CinematicHero() {
     return () => clearTimeout(t);
   }, [heroQuery]);
 
-  // Pause hero video automatically when scrolled out of viewport
+  // Pause hero video automatically when scrolled out of viewport or tab is hidden
   useEffect(() => {
     const el = sectionRef.current;
     const vid = videoRef.current;
@@ -56,7 +66,7 @@ export function CinematicHero() {
     const obs = new IntersectionObserver(
       ([entry]) => {
         if (!vid) return;
-        if (entry.isIntersecting && isPlaying) {
+        if (entry.isIntersecting && isPlaying && !document.hidden) {
           vid.play().catch(() => {});
         } else {
           vid.pause();
@@ -64,8 +74,16 @@ export function CinematicHero() {
       },
       { threshold: 0.2 }
     );
+    const onVisibility = () => {
+      if (document.hidden) vid.pause();
+      else if (isPlaying) vid.play().catch(() => {});
+    };
     obs.observe(el);
-    return () => obs.disconnect();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      obs.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [autoplayAllowed, isPlaying]);
 
   const togglePlay = () => {
@@ -122,27 +140,34 @@ export function CinematicHero() {
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-24">
         {/* Left Editorial Column */}
-        <div className="min-w-0 lg:col-span-7">
+        <motion.div
+          initial={animationsEnabled ? { opacity: 0, y: 14 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="min-w-0 lg:col-span-7"
+        >
           <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#C59B43]">
-            PRECISION. CONVENIENCE. CARE.
+            {wx?.hero_eyebrow || "PRECISION. CONVENIENCE. CARE."}
           </p>
 
           <h1 className="mt-4 font-display text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
-            Life doesn&apos;t stop when your phone breaks.
-            <span className="mt-1 block text-[#C59B43]">Neither do we.</span>
+            {wx?.hero_headline_primary || "Life doesn't stop when your phone breaks."}
+            <span className="mt-1 block text-[#C59B43]">
+              {wx?.hero_headline_accent || "Neither do we."}
+            </span>
           </h1>
 
           <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            Professional device repairs, delivered directly to your doorstep.
+            {wx?.hero_description || "Professional device repairs, delivered directly to your doorstep."}
           </p>
 
           {/* Primary & Secondary CTAs */}
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Link
               href="/repair/mobile-repair"
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-6 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8af57]"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-6 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8af57] active:scale-[0.98]"
             >
-              <span>Book My Repair</span>
+              <span>{wx?.hero_cta_text || "Book My Repair"}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
             <button
@@ -220,7 +245,7 @@ export function CinematicHero() {
               </span>
             ))}
           </div>
-        </div>
+        </motion.div>
 
         {/* Right Visual Breathing Room + Accessible Video Playback Toggle */}
         <div className="relative flex min-h-[220px] items-end justify-end lg:col-span-5 lg:min-h-[380px]">

@@ -67,6 +67,45 @@ DEFAULT_INTERACTIVE_REPAIR = {
     ],
 }
 
+DEFAULT_WEBSITE_EXPERIENCE = {
+    "hero_eyebrow": "PRECISION. CONVENIENCE. CARE.",
+    "hero_headline_primary": "Life doesn't stop when your phone breaks.",
+    "hero_headline_accent": "Neither do we.",
+    "hero_description": "Professional device repairs, delivered directly to your doorstep.",
+    "hero_cta_text": "Book My Repair",
+    "hero_poster_url": "/media/fixsure-hero-poster.webp",
+    "hero_video_desktop_url": "",
+    "hero_video_mobile_url": "",
+    "animations_enabled": True,
+    "animation_intensity": "balanced",
+    "hardware_explorer": {
+        "enabled": True,
+        "eyebrow": "EXPLORE YOUR DEVICE",
+        "heading": "Precision Hardware Explorer",
+        "description": "Inspect internal smartphone components, common failure symptoms, and applicable FixSure repair services.",
+    },
+    "section_order": [
+        "hero",
+        "device_categories",
+        "before_after",
+        "hardware_explorer",
+        "brands_showcase",
+        "brand_film",
+        "craftsmanship",
+        "faq_contact",
+    ],
+    "section_visibility": {
+        "hero": True,
+        "device_categories": True,
+        "before_after": True,
+        "hardware_explorer": True,
+        "brands_showcase": True,
+        "brand_film": True,
+        "craftsmanship": True,
+        "faq_contact": True,
+    },
+}
+
 
 @router.get("/config")
 def get_public_config(db: Session = Depends(get_db)):
@@ -75,6 +114,19 @@ def get_public_config(db: Session = Depends(get_db)):
     flags = {**DEFAULT_FEATURE_FLAGS, **(data.get("feature_flags") or {})}
     media = {**DEFAULT_HOMEPAGE_MEDIA, **(data.get("homepage_media") or {})}
     interactive = {**DEFAULT_INTERACTIVE_REPAIR, **(data.get("interactive_repair") or {})}
+    wx_raw = data.get("website_experience") or {}
+    wx = {
+        **DEFAULT_WEBSITE_EXPERIENCE,
+        **wx_raw,
+        "hardware_explorer": {
+            **DEFAULT_WEBSITE_EXPERIENCE["hardware_explorer"],
+            **(wx_raw.get("hardware_explorer") or {}),
+        },
+        "section_visibility": {
+            **DEFAULT_WEBSITE_EXPERIENCE["section_visibility"],
+            **(wx_raw.get("section_visibility") or {}),
+        },
+    }
     return {
         "company": data.get("company", {}),
         "testimonials": data.get("testimonials", {"enabled": False, "items": []}),
@@ -87,6 +139,7 @@ def get_public_config(db: Session = Depends(get_db)):
         "feature_flags": flags,
         "homepage_media": media,
         "interactive_repair": interactive,
+        "website_experience": wx,
     }
 
 

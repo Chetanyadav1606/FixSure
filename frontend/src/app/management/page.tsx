@@ -247,6 +247,45 @@ export default function ManagementCommandCenterPage() {
     cta_href: "/book",
     support_widget_enabled: true,
   });
+  const [websiteExperience, setWebsiteExperience] = useState({
+    hero_eyebrow: "PRECISION. CONVENIENCE. CARE.",
+    hero_headline_primary: "Life doesn't stop when your phone breaks.",
+    hero_headline_accent: "Neither do we.",
+    hero_description: "Professional device repairs, delivered directly to your doorstep.",
+    hero_cta_text: "Book My Repair",
+    hero_poster_url: "/media/fixsure-hero-poster.webp",
+    hero_video_desktop_url: "",
+    hero_video_mobile_url: "",
+    animations_enabled: true,
+    animation_intensity: "balanced",
+    hardware_explorer: {
+      enabled: true,
+      eyebrow: "EXPLORE YOUR DEVICE",
+      heading: "Precision Hardware Explorer",
+      description:
+        "Inspect internal smartphone components, common failure symptoms, and applicable FixSure repair services.",
+    },
+    section_order: [
+      "hero",
+      "device_categories",
+      "before_after",
+      "hardware_explorer",
+      "brands_showcase",
+      "brand_film",
+      "craftsmanship",
+      "faq_contact",
+    ],
+    section_visibility: {
+      hero: true,
+      device_categories: true,
+      before_after: true,
+      hardware_explorer: true,
+      brands_showcase: true,
+      brand_film: true,
+      craftsmanship: true,
+      faq_contact: true,
+    } as Record<string, boolean>,
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -346,6 +385,20 @@ export default function ManagementCommandCenterPage() {
         }
         if (cms.value?.interactive_repair) {
           setInteractiveRepair((prev) => ({ ...prev, ...cms.value.interactive_repair }));
+        }
+        if (cms.value?.website_experience) {
+          setWebsiteExperience((prev) => ({
+            ...prev,
+            ...cms.value.website_experience,
+            hardware_explorer: {
+              ...prev.hardware_explorer,
+              ...(cms.value.website_experience.hardware_explorer || {}),
+            },
+            section_visibility: {
+              ...prev.section_visibility,
+              ...(cms.value.website_experience.section_visibility || {}),
+            },
+          }));
         }
       }
       if (hlt.status === "fulfilled") setSysHealth(hlt.value);
@@ -1890,6 +1943,93 @@ export default function ManagementCommandCenterPage() {
                     className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
                   >
                     Publish Interactive Repair Settings
+                  </button>
+                </div>
+
+                <div className={`${cardCls} space-y-4`}>
+                  <h3 className="font-display text-sm font-bold">Website Experience Studio</h3>
+                  <p className={`text-xs ${subText}`}>
+                    Control homepage hero copy, video/poster URLs, global animation settings, Hardware Explorer copy, and homepage section visibility without editing code.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input type="text" value={websiteExperience.hero_eyebrow} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_eyebrow: e.target.value })} placeholder="Hero Eyebrow" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_cta_text} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_cta_text: e.target.value })} placeholder="Hero Primary CTA Text" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_headline_primary} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_headline_primary: e.target.value })} placeholder="Hero Headline" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_headline_accent} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_headline_accent: e.target.value })} placeholder="Hero Accent Headline" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_poster_url} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_poster_url: e.target.value })} placeholder="Hero Poster URL" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_video_desktop_url} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_video_desktop_url: e.target.value })} placeholder="Hero Desktop Video URL (optional)" className={inputCls} />
+                    <input type="text" value={websiteExperience.hero_video_mobile_url} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_video_mobile_url: e.target.value })} placeholder="Hero Mobile Video URL (optional)" className={inputCls} />
+                    <select
+                      value={websiteExperience.animation_intensity}
+                      onChange={(e) => setWebsiteExperience({ ...websiteExperience, animation_intensity: e.target.value })}
+                      className={inputCls}
+                    >
+                      <option value="subtle">Animation Intensity: Subtle</option>
+                      <option value="balanced">Animation Intensity: Balanced</option>
+                      <option value="cinematic">Animation Intensity: Cinematic</option>
+                    </select>
+                  </div>
+                  <input type="text" value={websiteExperience.hero_description} onChange={(e) => setWebsiteExperience({ ...websiteExperience, hero_description: e.target.value })} placeholder="Hero Supporting Description" className={`${inputCls} w-full`} />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={websiteExperience.hardware_explorer.heading}
+                      onChange={(e) =>
+                        setWebsiteExperience({
+                          ...websiteExperience,
+                          hardware_explorer: { ...websiteExperience.hardware_explorer, heading: e.target.value },
+                        })
+                      }
+                      placeholder="Hardware Explorer Heading"
+                      className={inputCls}
+                    />
+                    <input
+                      type="text"
+                      value={websiteExperience.hardware_explorer.description}
+                      onChange={(e) =>
+                        setWebsiteExperience({
+                          ...websiteExperience,
+                          hardware_explorer: { ...websiteExperience.hardware_explorer, description: e.target.value },
+                        })
+                      }
+                      placeholder="Hardware Explorer Description"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={websiteExperience.animations_enabled} onChange={(e) => setWebsiteExperience({ ...websiteExperience, animations_enabled: e.target.checked })} />
+                      <span>Enable Cinematic Animations</span>
+                    </label>
+                    {websiteExperience.section_order.map((secKey) => (
+                      <label key={secKey} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={websiteExperience.section_visibility[secKey] !== false}
+                          onChange={(e) =>
+                            setWebsiteExperience({
+                              ...websiteExperience,
+                              section_visibility: { ...websiteExperience.section_visibility, [secKey]: e.target.checked },
+                            })
+                          }
+                        />
+                        <span className="capitalize">{secKey.replace(/_/g, " ")}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await mgmtFetch("/management/cms", {
+                        method: "PUT",
+                        body: JSON.stringify({ key: "website_experience", value_json: websiteExperience }),
+                      });
+                      showToast("Website Experience Studio published.");
+                      loadAll();
+                    }}
+                    className="rounded-lg bg-[#C59B43] px-4 py-2 text-xs font-bold text-[#080F1D]"
+                  >
+                    Publish Website Experience Studio
                   </button>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { apiFetch } from "@/lib/api";
 import { useFixSure } from "@/context/FixSureContext";
@@ -33,6 +33,17 @@ const FaqContactSection = dynamic(
   { ssr: false }
 );
 
+const DEFAULT_ORDER = [
+  "hero",
+  "device_categories",
+  "before_after",
+  "hardware_explorer",
+  "brands_showcase",
+  "brand_film",
+  "craftsmanship",
+  "faq_contact",
+];
+
 export default function HomePage() {
   const { siteConfig } = useFixSure();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -44,53 +55,49 @@ export default function HomePage() {
   }, []);
 
   const testimonials = siteConfig?.testimonials;
+  const wx = siteConfig?.website_experience;
+  const order = useMemo(() => {
+    const configured = wx?.section_order;
+    if (!configured || configured.length === 0) return DEFAULT_ORDER;
+    const missing = DEFAULT_ORDER.filter((id) => !configured.includes(id));
+    return [...configured, ...missing];
+  }, [wx?.section_order]);
 
-  return (
-    <div>
-      {/* 1. Cinematic Flagship Hero */}
-      <CinematicHero />
+  const isVisible = (key: string) => wx?.section_visibility?.[key] !== false;
 
-      {/* 2. Asymmetric Bento Device Showcase */}
-      <BentoDeviceShowcase categories={categories} />
-
-      {/* 3. Interactive Before & After Repair Slider */}
-      <BeforeAfterSlider />
-
-      {/* 4. Scroll-Driven 3D Exploded Smartphone Experience */}
-      <ExplodedPhone3D />
-
-      {/* 5. 3D-Tilt Interactive Brands Showcase (All Live Catalog Brands) */}
-      <BrandsShowcase brands={brands} />
-
-      {/* 6. Brand Commercial Section ("From Broken to Better.") */}
-      <BrandFilmSection />
-
-      {/* 7. Scroll-Driven Journey & Precision Craftsmanship */}
-      <CraftsmanshipSection />
-
-      {/* 7. Conditional Genuine Customer Testimonials */}
-      {testimonials?.enabled && testimonials.items.length > 0 && (
-        <section className="border-t border-slate-200/70 bg-white py-14">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <h2 className="font-display text-2xl font-bold text-navy-900">
-              Verified Customer Experiences
-            </h2>
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              {testimonials.items.map((t, i) => (
-                <div key={i} className="rounded-2xl bg-ivory p-6 shadow-card">
-                  <p className="text-sm leading-relaxed text-navy-900">“{t.quote}”</p>
-                  <div className="mt-4 text-xs font-semibold text-gold-600">
-                    {t.name} · {t.city} ({t.device})
+  const sectionMap: Record<string, React.ReactNode> = {
+    hero: <CinematicHero key="hero" />,
+    device_categories: <BentoDeviceShowcase key="device_categories" categories={categories} />,
+    before_after: <BeforeAfterSlider key="before_after" />,
+    hardware_explorer: <ExplodedPhone3D key="hardware_explorer" />,
+    brands_showcase: <BrandsShowcase key="brands_showcase" brands={brands} />,
+    brand_film: <BrandFilmSection key="brand_film" />,
+    craftsmanship: <CraftsmanshipSection key="craftsmanship" />,
+    faq_contact: (
+      <React.Fragment key="faq_contact">
+        {testimonials?.enabled && testimonials.items.length > 0 && (
+          <section className="border-t border-slate-200/70 bg-white py-14">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6">
+              <h2 className="font-display text-2xl font-bold text-navy-900">
+                Verified Customer Experiences
+              </h2>
+              <div className="mt-8 grid gap-6 md:grid-cols-3">
+                {testimonials.items.map((t, i) => (
+                  <div key={i} className="rounded-2xl bg-ivory p-6 shadow-card">
+                    <p className="text-sm leading-relaxed text-navy-900">&ldquo;{t.quote}&rdquo;</p>
+                    <div className="mt-4 text-xs font-semibold text-gold-600">
+                      {t.name} · {t.city} ({t.device})
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
+        <FaqContactSection />
+      </React.Fragment>
+    ),
+  };
 
-      {/* 8. FAQ & Get in Touch */}
-      <FaqContactSection />
-    </div>
-  );
+  return <div>{order.filter((key) => isVisible(key) && sectionMap[key]).map((key) => sectionMap[key])}</div>;
 }

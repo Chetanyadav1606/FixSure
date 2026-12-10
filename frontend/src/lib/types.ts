@@ -18,6 +18,11 @@ export interface Brand {
   name: string;
   slug: string;
   logo_key: string;
+  logo_url?: string | null;
+  description?: string | null;
+  category_slugs?: string[] | null;
+  is_active?: boolean;
+  model_count?: number;
 }
 
 export interface DeviceModel {
@@ -217,5 +222,25 @@ export interface SiteConfig {
       mobile_after_url?: string;
       cta_href: string;
     }>;
+  };
+  website_experience?: {
+    hero_eyebrow?: string;
+    hero_headline_primary?: string;
+    hero_headline_accent?: string;
+    hero_description?: string;
+    hero_cta_text?: string;
+    hero_poster_url?: string;
+    hero_video_desktop_url?: string;
+    hero_video_mobile_url?: string;
+    animations_enabled?: boolean;
+    animation_intensity?: "subtle" | "balanced" | "cinematic";
+    hardware_explorer?: {
+      enabled?: boolean;
+      eyebrow?: string;
+      heading?: string;
+      description?: string;
+    };
+    section_order?: string[];
+    section_visibility?: Record<string, boolean>;
   };
 }

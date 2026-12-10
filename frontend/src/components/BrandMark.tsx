@@ -4,14 +4,24 @@ import { Laptop, Smartphone, Tablet, Watch } from "lucide-react";
 export function BrandBadge({
   slug,
   name,
+  logoUrl,
   variant = "light",
 }: {
   slug: string;
   name: string;
+  logoUrl?: string | null;
   variant?: "light" | "dark";
 }) {
   const s = slug.toLowerCase();
   const textInk = variant === "dark" ? "text-white" : "text-navy-900";
+
+  if (logoUrl) {
+    return (
+      <div className="flex h-12 items-center justify-center">
+        <img src={logoUrl} alt={`${name} logo`} className="h-9 w-auto max-w-[96px] object-contain" />
+      </div>
+    );
+  }
 
   if (s === "apple") {
     return (
@@ -165,6 +175,39 @@ export function BrandBadge({
         <span className="font-display text-sm font-black uppercase tracking-[0.18em]">
           ASUS
         </span>
+      </div>
+    );
+  }
+
+  const styledBadges: Record<string, { text: string; cls: string }> = {
+    redmi: { text: "Redmi", cls: "font-display text-sm font-extrabold tracking-tight text-[#FF6900]" },
+    cmf: { text: "CMF", cls: "rounded bg-[#FF5722] px-2.5 py-0.5 font-mono text-xs font-bold tracking-[0.18em] text-white" },
+    honor: { text: "HONOR", cls: `font-display text-xs font-extrabold tracking-[0.2em] ${textInk}` },
+    hmd: { text: "HMD", cls: `font-display text-sm font-black tracking-[0.18em] ${textInk}` },
+    sony: { text: "SONY", cls: `font-serif text-sm font-bold tracking-[0.22em] ${textInk}` },
+    lenovo: { text: "Lenovo", cls: "rounded bg-[#E2231A] px-2.5 py-0.5 font-display text-xs font-bold tracking-wide text-white" },
+    tecno: { text: "TECNO", cls: "font-display text-xs font-black tracking-[0.18em] text-[#0057E7]" },
+    infinix: { text: "Infinix", cls: "font-display text-sm font-extrabold tracking-tight text-[#00A859]" },
+    itel: { text: "itel", cls: "font-display text-base font-black lowercase tracking-wide text-[#E60012]" },
+    lava: { text: "LAVA", cls: "font-display text-sm font-black tracking-[0.18em] text-[#D92D20]" },
+    micromax: { text: "MICROMAX", cls: `font-display text-[11px] font-black tracking-[0.14em] ${textInk}` },
+    dell: { text: "DELL", cls: "rounded-full border-2 border-[#007DB8] px-2.5 py-0.5 font-display text-xs font-black tracking-[0.12em] text-[#007DB8]" },
+    hp: { text: "hp", cls: "flex h-8 w-8 items-center justify-center rounded-full bg-[#0096D6] font-display text-sm font-black italic text-white" },
+    acer: { text: "acer", cls: "font-display text-base font-extrabold lowercase tracking-tight text-[#83B81A]" },
+    msi: { text: "msi", cls: "font-display text-sm font-black uppercase tracking-[0.16em] text-[#D92D20]" },
+    microsoft: { text: "Microsoft", cls: `font-display text-xs font-bold tracking-tight ${textInk}` },
+    lg: { text: "LG", cls: "rounded-full border-2 border-[#A50034] px-2.5 py-0.5 font-display text-xs font-black text-[#A50034]" },
+    garmin: { text: "GARMIN", cls: `font-display text-xs font-black tracking-[0.18em] ${textInk}` },
+    amazfit: { text: "AMAZFIT", cls: "font-display text-[11px] font-extrabold tracking-[0.16em] text-[#F97316]" },
+    noise: { text: "noise", cls: `font-display text-sm font-extrabold lowercase tracking-[0.14em] ${textInk}` },
+    boat: { text: "boAt", cls: "font-display text-sm font-black tracking-tight text-[#E11D48]" },
+    "fire-boltt": { text: "FIRE-BOLTT", cls: "font-display text-[10px] font-black tracking-[0.12em] text-[#EA580C]" },
+    "other-brands": { text: "+ OTHER", cls: "rounded-full border border-[#C59B43]/60 px-2.5 py-0.5 font-display text-[10px] font-bold tracking-[0.14em] text-[#C59B43]" },
+  };
+  if (styledBadges[s]) {
+    return (
+      <div className="flex h-12 items-center justify-center">
+        <span className={styledBadges[s].cls}>{styledBadges[s].text}</span>
       </div>
     );
   }

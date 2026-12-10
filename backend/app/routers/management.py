@@ -1504,7 +1504,7 @@ class CmsUpdateIn(BaseModel):
 @router.put("/cms")
 def admin_update_cms(payload: CmsUpdateIn, admin: User = Depends(require_super_admin), db: Session = Depends(get_db)):
     clean_json = _sanitize_value(payload.value_json)
-    if payload.key in ("homepage_media", "interactive_repair"):
+    if payload.key in ("homepage_media", "interactive_repair", "website_experience"):
         for k, v in list(clean_json.items()):
             if k.endswith("_url") and isinstance(v, str) and v.strip():
                 u = v.strip()

@@ -1,15 +1,17 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
-import { MessageCircle, Phone, ShieldCheck, Sparkles, Wrench } from "lucide-react";
+import { ArrowRight, Building2, MessageCircle, Phone, ShieldCheck, Sparkles, Wrench } from "lucide-react";
 
 const JOURNEY_STEPS = [
   { step: "01", title: "Select Your Device", desc: "Choose brand and exact model in seconds." },
-  { step: "02", title: "Choose the Repair", desc: "See transparent INR pricing & warranty." },
-  { step: "03", title: "Book a Technician", desc: "Verify pincode & pick your time window." },
-  { step: "04", title: "Doorstep Repair", desc: "Precision service performed at your door." },
-  { step: "05", title: "Pay After Service", desc: "Inspect your device before paying." },
+  { step: "02", title: "Choose the Repair", desc: "See transparent INR pricing & applicable warranty." },
+  { step: "03", title: "Book an Appointment", desc: "Verify pincode & pick a convenient slot." },
+  { step: "04", title: "Technician Arrives", desc: "Verified specialist arrives with ESD-safe tools." },
+  { step: "05", title: "Device Is Repaired", desc: "Precision component restoration & calibration." },
+  { step: "06", title: "Verify & Pay", desc: "Inspect your repaired device and pay per policy." },
 ];
 
 export function CraftsmanshipSection() {
@@ -26,7 +28,7 @@ export function CraftsmanshipSection() {
           </h2>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           {JOURNEY_STEPS.map((item, idx) => (
             <motion.div
               key={item.step}
@@ -134,6 +136,53 @@ export function CraftsmanshipSection() {
               </a>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Section G — Business & Corporate B2B Repair */}
+      <div className="mt-14 rounded-3xl border border-slate-200/80 bg-white p-7 shadow-card sm:p-10">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#C59B43]">
+              <Building2 className="h-4 w-4" />
+              <span>FixSure For Business</span>
+            </div>
+            <h2 className="mt-2 font-display text-2xl font-bold text-[#0B1F3A] sm:text-3xl">
+              Corporate Device Fleet &amp; Bulk Repair Care
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              Dedicated priority turnaround, GST invoicing, and scheduled pickup-and-drop maintenance for corporate smartphones, tablets, and MacBooks.
+            </p>
+          </div>
+          <Link
+            href="/contact?subject=Corporate+B2B+Enquiry"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-[#0B1F3A] bg-[#0B1F3A] px-6 py-3 text-xs font-bold text-white transition hover:bg-[#163E7A]"
+          >
+            <span>Submit Corporate Enquiry</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Section H — Final Brand Call To Action */}
+      <div className="mt-10 rounded-3xl bg-[#080F1C] px-6 py-10 text-center text-white shadow-2xl sm:px-10 sm:py-14">
+        <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#C59B43]">
+          FIXSURE — YOUR RELIABLE FIX
+        </p>
+        <h2 className="mx-auto mt-3 max-w-2xl font-display text-2xl font-bold tracking-tight sm:text-4xl">
+          Ready to Restore Your Device at Your Doorstep?
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">
+          Select your device model, view transparent pricing, and schedule a verified technician visit.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/repair/mobile-repair"
+            className="inline-flex h-12 items-center gap-2 rounded-full bg-[#C59B43] px-7 text-sm font-bold text-[#080F1C] shadow-lg transition hover:bg-[#d8ae56] active:scale-[0.98]"
+          >
+            <span>Book My Repair</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </div>
     </section>

@@ -2,8 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, ArrowRight, BatteryCharging, Camera, CheckCircle2, MonitorSmartphone, Plug, Sparkles } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { ArrowLeftRight, ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { useFixSure } from "@/context/FixSureContext";
 
 interface RepairCategoryConfig {
@@ -16,55 +15,6 @@ interface RepairCategoryConfig {
   mobile_after_url?: string;
   cta_href: string;
 }
-
-interface HotspotItem {
-  id: string;
-  label: string;
-  issueHint: string;
-  symptoms: string;
-  xPct: number;
-  yPct: number;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-const HOTSPOTS: HotspotItem[] = [
-  {
-    id: "display",
-    label: "Display Assembly",
-    issueHint: "screen",
-    symptoms: "Cracked glass, dead touch zones, green/pink lines, or black display.",
-    xPct: 52,
-    yPct: 44,
-    icon: MonitorSmartphone,
-  },
-  {
-    id: "camera",
-    label: "Camera Module",
-    issueHint: "camera",
-    symptoms: "Cracked sapphire lens, blurry autofocus, or optical dust spots.",
-    xPct: 38,
-    yPct: 24,
-    icon: Camera,
-  },
-  {
-    id: "battery",
-    label: "Battery Cell",
-    issueHint: "battery",
-    symptoms: "Rapid drain, sudden shutdowns, thermal warmth, or battery swelling.",
-    xPct: 50,
-    yPct: 62,
-    icon: BatteryCharging,
-  },
-  {
-    id: "charging",
-    label: "Charging Port",
-    issueHint: "charging",
-    symptoms: "Loose cable fit, slow charging, or intermittent data connection.",
-    xPct: 50,
-    yPct: 86,
-    icon: Plug,
-  },
-];
 
 const DEFAULT_CATEGORIES: RepairCategoryConfig[] = [
   {
@@ -91,8 +41,6 @@ export function BeforeAfterSlider() {
   const [activeCatId, setActiveCatId] = useState<string>(categories[0].id);
   const [committedPos, setCommittedPos] = useState<number>(cfg?.default_position ?? 50);
   const [isRestoring, setIsRestoring] = useState(false);
-  const [activeHotspotId, setActiveHotspotId] = useState<string>("display");
-  const [catalogIssues, setCatalogIssues] = useState<Array<{ name: string; slug: string; description?: string; warranty_days: number }>>([]);
   const [imagesReady, setImagesReady] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -103,14 +51,6 @@ export function BeforeAfterSlider() {
   const restoreRafRef = useRef<number | null>(null);
 
   const activeCategory = categories.find((c) => c.id === activeCatId) || categories[0];
-  const activeHotspot = HOTSPOTS.find((h) => h.id === activeHotspotId) || HOTSPOTS[0];
-
-  // Fetch real issue metadata once for hotspots (never invent prices)
-  useEffect(() => {
-    apiFetch<Array<{ name: string; slug: string; description?: string; warranty_days: number }>>("/catalog/issues")
-      .then(setCatalogIssues)
-      .catch(() => {});
-  }, []);
 
   // Preload & decode active comparison images to prevent drag flicker
   useEffect(() => {
@@ -185,8 +125,6 @@ export function BeforeAfterSlider() {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Allow interactive hotspot buttons inside the container to handle clicks directly
-    if ((e.target as HTMLElement).closest("[data-hotspot]")) return;
     cancelRestoreAnimation();
     const el = containerRef.current;
     if (!el) return;
@@ -261,10 +199,6 @@ export function BeforeAfterSlider() {
   };
 
   if (cfg?.enabled === false) return null;
-
-  const matchedCatalogIssue = catalogIssues.find((i) =>
-    `${i.name} ${i.slug}`.toLowerCase().includes(activeHotspot.issueHint)
-  );
 
   return (
     <section className="bg-[#080F1C] py-14 text-white lg:py-24">
@@ -414,28 +348,6 @@ export function BeforeAfterSlider() {
               </span>
             </div>
 
-            {/* Interactive Hardware Hotspots */}
-            {HOTSPOTS.map((hs) => {
-              const selected = hs.id === activeHotspotId;
-              return (
-                <button
-                  key={hs.id}
-                  data-hotspot="true"
-                  type="button"
-                  onClick={() => setActiveHotspotId(hs.id)}
-                  aria-label={`Inspect ${hs.label}`}
-                  style={{ left: `${hs.xPct}%`, top: `${hs.yPct}%` }}
-                  className={`absolute z-20 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border transition focus:outline-none focus:ring-2 focus:ring-[#C59B43] ${
-                    selected
-                      ? "border-[#080F1C] bg-[#C59B43] text-[#080F1C] scale-110 shadow-lg"
-                      : "border-[#C59B43]/70 bg-[#080F1C]/85 text-[#C59B43] hover:scale-105"
-                  }`}
-                >
-                  <span className="h-2 w-2 rounded-full bg-current" />
-                </button>
-              );
-            })}
-
             {/* GPU-Composited Divider & 48px Touch Handle */}
             <div
               style={{ transform: "translate3d(var(--slider-px, 240px), 0, 0)" }}
@@ -460,23 +372,6 @@ export function BeforeAfterSlider() {
             {!imagesReady && (
               <div className="pointer-events-none absolute inset-0 bg-[#080F1C]/40" />
             )}
-          </div>
-
-          {/* Compact Mobile-Friendly Hotspot Inspector */}
-          <div className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0B1F3A]/90 px-4 py-3 text-xs">
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-[#C59B43]">
-                {matchedCatalogIssue?.name || activeHotspot.label}
-                {matchedCatalogIssue ? ` · ${matchedCatalogIssue.warranty_days}-day warranty` : ""}
-              </p>
-              <p className="mt-0.5 text-slate-300">{activeHotspot.symptoms}</p>
-            </div>
-            <Link
-              href="/repair/mobile-repair"
-              className="shrink-0 rounded-full border border-[#C59B43]/50 px-3.5 py-1.5 font-semibold text-[#C59B43] transition hover:bg-[#C59B43] hover:text-[#080F1C]"
-            >
-              View Repair
-            </Link>
           </div>
         </div>
       </div>
