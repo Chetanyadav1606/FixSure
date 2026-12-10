@@ -381,8 +381,25 @@ class BlogPost(Base):
     excerpt: Mapped[str] = mapped_column(Text, nullable=False)
     content_md: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(80), default="Device Care", nullable=False)
+    cover_image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    video_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     is_published: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CustomerReview(Base):
+    __tablename__ = "customer_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    author_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    device_name: Mapped[Optional[str]] = mapped_column(String(140), nullable=True)
+    rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    title: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    media_items: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    is_approved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

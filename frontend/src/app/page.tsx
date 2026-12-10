@@ -30,6 +30,10 @@ const CraftsmanshipSection = dynamic(
   () => import("@/components/home/CraftsmanshipSection").then((m) => m.CraftsmanshipSection),
   { ssr: false }
 );
+const CustomerReviewsSection = dynamic(
+  () => import("@/components/home/CustomerReviewsSection").then((m) => m.CustomerReviewsSection),
+  { ssr: false }
+);
 const FaqContactSection = dynamic(
   () => import("@/components/home/FaqContactSection").then((m) => m.FaqContactSection),
   { ssr: false }
@@ -77,6 +81,7 @@ export default function HomePage() {
     craftsmanship: <CraftsmanshipSection key="craftsmanship" />,
     faq_contact: (
       <React.Fragment key="faq_contact">
+        <CustomerReviewsSection />
         {testimonials?.enabled && testimonials.items.length > 0 && (
           <section className="border-t border-slate-200/70 bg-white py-14">
             <div className="mx-auto max-w-7xl px-4 sm:px-6">
